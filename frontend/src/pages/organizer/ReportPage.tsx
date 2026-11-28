@@ -308,12 +308,6 @@ export const ReportPage: React.FC = () => {
 
   const reportContainerRef = useRef<HTMLDivElement>(null);
 
-  const isStrideOrMinT =
-    Boolean(report?.eventTitle?.toLowerCase().includes('stride')) ||
-    Boolean(report?.eventTitle?.toLowerCase().includes('mint')) ||
-    Boolean(report?.organizerName?.toLowerCase().includes('ministry')) ||
-    Boolean(report?.organizerName?.toLowerCase().includes('mint'));
-
   // Edit Report State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editTab, setEditTab] = useState<
@@ -909,7 +903,14 @@ export const ReportPage: React.FC = () => {
                   <span className="w-2 h-2 rounded-full bg-[#63474D] mt-1.5 shrink-0" />
                   <div>
                     <strong className="text-[#2D1F23] block">Community Mobilization:</strong>
-                    <span>Attracted <strong>{report.totalRegistered}</strong> registered participants across <strong>{report.topOrganizations?.length || 1}+</strong> universities, tech corporations, startups, and community hubs.</span>
+                    <span>
+                      Recorded <strong>{report.totalRegistered}</strong> registered participant(s)
+                      {report.topOrganizations && report.topOrganizations.length > 0 ? (
+                        <> across <strong>{report.topOrganizations.length}</strong> recorded organization(s).</>
+                      ) : (
+                        <> through Sheeba event registration.</>
+                      )}
+                    </span>
                   </div>
                 </div>
 
@@ -925,7 +926,13 @@ export const ReportPage: React.FC = () => {
                   <span className="w-2 h-2 rounded-full bg-[#AA767C] mt-1.5 shrink-0" />
                   <div>
                     <strong className="text-[#2D1F23] block">Audience Alignment:</strong>
-                    <span>Cohort comprised verified ecosystem participants, with priority focus on <strong>{(report.sampleInterests && report.sampleInterests.length > 0 ? report.sampleInterests.slice(0, 4).join(', ') : 'National innovation, startup designation, and digital ecosystem growth')}</strong>.</span>
+                    <span>
+                      {report.sampleInterests && report.sampleInterests.length > 0 ? (
+                        <>Reported participant focus areas included <strong>{report.sampleInterests.slice(0, 4).join(', ')}</strong>.</>
+                      ) : (
+                        <>No specific interest tags were captured during registration for this event.</>
+                      )}
+                    </span>
                   </div>
                 </div>
 
@@ -942,17 +949,9 @@ export const ReportPage: React.FC = () => {
             {/* Substantive Multi-Paragraph Executive Narrative */}
             <div className="text-xs sm:text-sm text-gray-800 leading-relaxed space-y-4 whitespace-pre-line bg-white p-6 rounded-2xl border border-gray-200 shadow-2xs">
               {report.aiNarrative?.executiveSummary || (
-                <>
-                  <p>
-                    The {report.eventTitle} brought together students, software developers, technology professionals, entrepreneurs, and other key members of Ethiopia's growing technology ecosystem for an intensive program focused on emerging technical skills, employment pathways, and digital innovation. Hosted by <strong>{report.organizerName}</strong> in <strong>{report.eventLocation}</strong> on <strong>{report.eventDate}</strong>, the initiative recorded <strong>{report.totalRegistered} registrations</strong>, with <strong>{report.totalAttended} attendees verified</strong> through Sheeba's QR-based check-in system, resulting in a <strong>{report.attendanceRate}% verified attendance rate</strong>.
-                  </p>
-                  <p>
-                    The attendee data indicates strong interest in practical technical mastery and hands-on skill development, while participants represented a diverse range of professional backgrounds and institutions across universities, technology enterprises, and high-growth startups. The event created direct, curated opportunities for participants to engage with speakers, participate in hands-on activities, and connect with other members of the technology community.
-                  </p>
-                  <p>
-                    Overall, the event reached a substantial early-career technology audience and demonstrated meaningful demand for accessible technical learning, community networking, and career-oriented programming. For corporate sponsors, academic partners, and ecosystem stakeholders, the verified participation figures provide concrete empirical evidence of an engaged, ambitious audience primed for continued investment, mentorship, and capacity-building partnerships.
-                  </p>
-                </>
+                <p>
+                  Hosted by <strong>{report.organizerName}</strong> in <strong>{report.eventLocation}</strong> on <strong>{report.eventDate}</strong>, <strong>{report.eventTitle}</strong> recorded <strong>{report.totalRegistered} registration(s)</strong>, with <strong>{report.totalAttended} attendee(s) verified</strong> through Sheeba's QR-based check-in system, resulting in a <strong>{report.attendanceRate}% verified attendance rate</strong>.
+                </p>
               )}
             </div>
 
@@ -1165,7 +1164,7 @@ export const ReportPage: React.FC = () => {
               <div className="text-xs sm:text-sm text-gray-800 leading-relaxed space-y-3 whitespace-pre-line">
                 {report.aiNarrative?.eventBackground || (
                   <p>
-                    The {report.eventTitle} was organized by {report.organizerName} to bring together members of the technology community to explore emerging opportunities, skills, and industry practices across the regional ecosystem. The event was designed to create an accessible environment where students and professionals could learn from experienced practitioners, exchange ideas, and develop connections across different areas of technology.
+                    {report.eventTitle} was organized by {report.organizerName} in {report.eventLocation} on {report.eventDate}.
                   </p>
                 )}
                 {report.eventDescription && (
@@ -1184,25 +1183,25 @@ export const ReportPage: React.FC = () => {
               <div className="text-xs sm:text-sm text-gray-800 leading-relaxed space-y-3 whitespace-pre-line">
                 {report.aiNarrative?.objectives || (
                   <p>
-                    The primary objective of the event was to increase awareness of practical technical capabilities while creating opportunities for participants to connect with practitioners and peers. A secondary objective was to expose students and early-career professionals to potential career pathways and industry opportunities in technology and entrepreneurship.
+                    Deliver the scheduled event program while tracking verified registration and door check-in participation via Sheeba.
                   </p>
                 )}
               </div>
             </div>
 
             
-            {/* Official Summit Proceedings & Custom Notes */}
+            {/* Organizer Session Notes & Proceedings */}
             {report.customNotes && (
               <div className="p-6 sm:p-8 rounded-2xl bg-[#FAF7F5] border border-[#E8DDD7] space-y-5">
                 <div className="flex items-center justify-between border-b border-[#E8DDD7] pb-3">
                   <div className="flex items-center gap-2">
                     <FileText className="w-5 h-5 text-[#63474D]" />
                     <h3 className="font-serif font-bold text-base sm:text-lg text-[#2D1F23]">
-                      Official Summit Proceedings & Session Notes
+                      Organizer Session Notes & Proceedings
                     </h3>
                   </div>
                   <span className="text-[10px] uppercase font-bold tracking-wider text-[#63474D] bg-[#63474D]/10 px-2.5 py-1 rounded-full border border-[#63474D]/20">
-                    Verified Proceedings
+                    Organizer Notes
                   </span>
                 </div>
                 <div className="space-y-4 text-xs sm:text-sm text-gray-800 leading-relaxed">
@@ -1429,7 +1428,9 @@ export const ReportPage: React.FC = () => {
               <div className="text-xs sm:text-sm text-gray-800 leading-relaxed whitespace-pre-line">
                 {report.aiNarrative?.audienceOverview || (
                   <p>
-                    The event convened a broad and active cross-section of registered participants from across the innovation ecosystem, encompassing founders, builders, technical practitioners, researchers, and institutional leaders.
+                    {report.rolesBreakdown && report.rolesBreakdown.length > 0
+                      ? `Registration records captured ${report.rolesBreakdown.length} distinct participant role group(s) across ${report.totalRegistered} total registration(s).`
+                      : `A total of ${report.totalRegistered} registration(s) were recorded for this event. No role-specific breakdown was captured during registration.`}
                   </p>
                 )}
               </div>
@@ -1438,7 +1439,7 @@ export const ReportPage: React.FC = () => {
             {/* Primary Roles Visual Distribution */}
             <div className="p-5 rounded-2xl border border-gray-200 bg-white space-y-3">
               <h4 className="font-serif font-bold text-xs uppercase tracking-wider text-gray-600">
-                Primary Participant Profile & Startup Maturity
+                Primary Participant Profile Breakdown
               </h4>
               {report.rolesBreakdown && report.rolesBreakdown.length > 0 ? (
                 <div className="space-y-3">
@@ -1465,12 +1466,14 @@ export const ReportPage: React.FC = () => {
             {/* Professional Experience Narrative */}
             <div className="space-y-2 pt-2">
               <h3 className="font-serif font-bold text-base text-[#2D1F23]">
-                Professional Experience & Pipeline Relevance
+                Professional Background Summary
               </h3>
               <div className="text-xs sm:text-sm text-gray-800 leading-relaxed whitespace-pre-line">
                 {report.aiNarrative?.experienceNarrative || (
                   <p>
-                    The experience distribution shows that the event had a strong early-career component. Beginner and intermediate participants represented the majority of attendees, suggesting that the event was particularly relevant to individuals who are building their technical and professional foundations.
+                    {report.rolesBreakdown && report.rolesBreakdown.length > 0
+                      ? `Role breakdown is based solely on participant responses collected during registration.`
+                      : `No professional experience or role-level responses were collected for this event.`}
                   </p>
                 )}
               </div>
@@ -1497,48 +1500,17 @@ export const ReportPage: React.FC = () => {
             <div className="text-xs sm:text-sm text-gray-800 leading-relaxed whitespace-pre-line">
               {report.aiNarrative?.organizationsNarrative || (
                 <p>
-                  Participants reported affiliations with {report.topOrganizations?.length || 1}+ different organizations, demonstrating that the event reached beyond a single institution or community. The diversity of organizational representation suggests that the event served as a point of interaction between different parts of the technology ecosystem, including leading universities, high-growth startups, and established enterprises.
+                  {report.topOrganizations && report.topOrganizations.length > 0
+                    ? `Participants reported affiliations with ${report.topOrganizations.length} distinct organization(s) during registration.`
+                    : `No organizational affiliations were recorded during registration for this event.`}
                 </p>
               )}
             </div>
 
-            {/* Main Organizing Entities & Summit Partners (Displayed for MInT/STRIDE events only) */}
-            {isStrideOrMinT && (
-              <div className="space-y-3">
-                <h3 className="font-serif font-bold text-sm text-[#2D1F23]">
-                  Main Organizing Entities & Summit Partners
-                </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {[
-                    { name: "Ministry of Innovation and Technology (MInT)", role: 'Lead Host & Convening Ministry' },
-                    { name: 'STRIDE Ethiopia 2.0', role: 'National Summit Initiative' },
-                    { name: 'Wingu Africa (wingu.africa)', role: 'Digital Infrastructure Partner' },
-                    { name: 'Space Science and Geospatial Institute (SSGI)', role: 'Research & Space Science' },
-                    { name: 'Ethio telecom', role: 'National Telecom Partner' },
-                    { name: 'Ethiopian Technology Authority (ETA)', role: 'Regulatory & Tech Authority' },
-                    { name: 'Betin', role: 'Ecosystem Innovation Partner' },
-                    { name: 'Ethiopian Intellectual Property Authority (EIPA)', role: 'IP & Patents Partner' },
-                  ].map((partner, i) => (
-                    <div
-                      key={i}
-                      className="p-3.5 rounded-xl border border-[#63474D]/20 bg-[#FAF7F5] space-y-1 text-xs"
-                    >
-                      <span className="font-bold text-gray-900 block truncate" title={partner.name}>
-                        {partner.name}
-                      </span>
-                      <span className="text-[10px] font-medium text-[#63474D] block">
-                        {partner.role}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Participating Startups & Ecosystem Ventures Represented */}
+            {/* Organizations & Institutions Represented */}
             <div className="space-y-3 pt-2">
               <h3 className="font-serif font-bold text-sm text-[#2D1F23]">
-                Participating Startups & Ecosystem Ventures Represented
+                Organizations & Institutions Represented
               </h3>
               {report.topOrganizations && report.topOrganizations.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -1582,7 +1554,9 @@ export const ReportPage: React.FC = () => {
             <div className="text-xs sm:text-sm text-gray-800 leading-relaxed whitespace-pre-line">
               {report.aiNarrative?.interestsNarrative || (
                 <p>
-                  Participants indicated focused interest across key domains and industry sectors relevant to the summit theme, reflecting strong demand for practical implementation and ecosystem collaboration.
+                  {report.sampleInterests && report.sampleInterests.length > 0
+                    ? `Participant registration submissions highlighted interest in: ${report.sampleInterests.join(', ')}.`
+                    : `No specific area-of-interest responses were recorded during registration for this event.`}
                 </p>
               )}
             </div>
@@ -1686,9 +1660,9 @@ export const ReportPage: React.FC = () => {
             <div className="text-xs sm:text-sm text-gray-800 leading-relaxed whitespace-pre-line">
               {report.aiNarrative?.motivationNarrative || (
                 <p>
-                  Participants reported several motivations for attending the event. Learning new technical skills was one of the strongest motivations, followed by networking, career exploration, and exposure to new technologies.
-                  <br /><br />
-                  This combination of motivations suggests that attendees were seeking both knowledge and opportunities for professional connection. The event therefore served not only as a learning activity but also as a community-building opportunity.
+                  {report.goalsBreakdown && report.goalsBreakdown.length > 0
+                    ? `Participant goals captured during registration include ${report.goalsBreakdown.map((g) => `${g.goal} (${g.percentage}%)`).join(', ')}.`
+                    : `No specific attendee motivation or goal responses were recorded during registration for this event.`}
                 </p>
               )}
             </div>
@@ -1942,7 +1916,9 @@ export const ReportPage: React.FC = () => {
                 </span>
                 <p className="text-xs leading-relaxed font-medium">
                   {report.aiNarrative?.structuredRecommendations?.futureProgramming ||
-                    'The audience profile suggests an opportunity to expand practical technical workshops, particularly in applied AI and scalable software engineering.'}
+                    (report.sampleInterests && report.sampleInterests.length > 0
+                      ? `Align future sessions with recorded attendee interests such as ${report.sampleInterests.slice(0, 3).join(', ')}.`
+                      : 'Collect structured topic preferences during registration to tailor future event programming.')}
                 </p>
               </div>
 
@@ -1952,7 +1928,9 @@ export const ReportPage: React.FC = () => {
                 </span>
                 <p className="text-xs leading-relaxed font-medium">
                   {report.aiNarrative?.structuredRecommendations?.mentorship ||
-                    'Given the strong representation of students and early-career participants, future programming should incorporate structured mentorship opportunities connecting participants with experienced practitioners.'}
+                    (report.rolesBreakdown && report.rolesBreakdown.length > 0
+                      ? `Structure networking and mentorship tracks around recorded attendee profiles (${report.rolesBreakdown.slice(0, 2).map((r) => r.role).join(', ')}).`
+                      : 'Capture participant background and experience levels in registration questions to guide mentorship tracks.')}
                 </p>
               </div>
 
@@ -1962,7 +1940,9 @@ export const ReportPage: React.FC = () => {
                 </span>
                 <p className="text-xs leading-relaxed font-medium">
                   {report.aiNarrative?.structuredRecommendations?.communityDevelopment ||
-                    'The diversity of organizations represented creates an opportunity for the organizer to develop partnerships across universities, technology companies, startups, and community organizations.'}
+                    (report.topOrganizations && report.topOrganizations.length > 0
+                      ? `Build follow-up collaborations with the ${report.topOrganizations.length} organization(s) represented in registration records.`
+                      : 'Enable optional organization/affiliation fields at registration to identify institutional partnership opportunities.')}
                 </p>
               </div>
             </div>
@@ -1999,14 +1979,12 @@ export const ReportPage: React.FC = () => {
 
             <div className="text-xs sm:text-sm text-gray-800 leading-relaxed space-y-3 whitespace-pre-line bg-[#FAF7F5] p-6 rounded-2xl border border-[#E8DDD7]">
               {report.aiNarrative?.partnerImpactSummary || (
-                <>
-                  <p>
-                    The event provided partners with direct access to a diverse technology-focused audience comprising students, developers, founders, and professionals from {report.topOrganizations?.length || 1}+ organizations. The event generated {report.totalRegistered} registrations and {report.totalAttended} verified attendees, providing measurable evidence of community reach.
-                  </p>
-                  <p>
-                    Participant interests indicate particularly strong demand around practical skills and emerging technologies. This audience profile creates potential value for partners seeking to support technical education, career development, innovation, and technology community building.
-                  </p>
-                </>
+                <p>
+                  {report.eventTitle} generated {report.totalRegistered} registration(s) and {report.totalAttended} verified in-person attendee(s) ({report.attendanceRate}% verified turnout)
+                  {report.topOrganizations && report.topOrganizations.length > 0
+                    ? `, with participation recorded across ${report.topOrganizations.length} organization(s).`
+                    : '.'}
+                </p>
               )}
             </div>
           </section>
@@ -2050,17 +2028,12 @@ export const ReportPage: React.FC = () => {
               {report.aiNarrative?.strategicConclusion ? (
                 <p>{report.aiNarrative.strategicConclusion}</p>
               ) : (
-                <>
-                  <p>
-                    The <strong>{report.eventTitle}</strong> concluded having successfully demonstrated strong community traction, audited execution fidelity, and sustained demand for technical learning across Ethiopia's technology ecosystem. With <strong>{report.totalAttended} verified participants</strong> checked in via Sheeba's cryptographic QR protocol out of <strong>{report.totalRegistered} registered candidates</strong>, the initiative achieved an authentic <strong>{report.attendanceRate}% conversion rate</strong>.
-                  </p>
-                  <p>
-                    The empirical findings in this report confirm that participant interest is concentrated around practical technical implementation, emerging technologies, and inter-institutional collaboration across academia and industry. The presence of {report.topOrganizations?.length || 1}+ represented organizations highlights the event's function as a convening ground for talent discovery and community alignment.
-                  </p>
-                  <p>
-                    For corporate sponsors, academic partners, and community leaders, the verifiable proof-of-performance generated by this event provides conclusive justification for expanded investment, recurring editions, and long-term talent cultivation initiatives. The data demonstrates not merely passive interest, but active, committed participation by the ecosystem's most ambitious emerging practitioners.
-                  </p>
-                </>
+                <p>
+                  <strong>{report.eventTitle}</strong> recorded <strong>{report.totalRegistered} registration(s)</strong> and <strong>{report.totalAttended} verified check-in(s)</strong> via Sheeba's QR verification system, representing a <strong>{report.attendanceRate}% verified attendance rate</strong>
+                  {report.topOrganizations && report.topOrganizations.length > 0
+                    ? ` across ${report.topOrganizations.length} recorded organization(s).`
+                    : '.'}
+                </p>
               )}
             </div>
 
@@ -2084,13 +2057,13 @@ export const ReportPage: React.FC = () => {
 
                 <div className="p-4 rounded-2xl border border-blue-200 bg-blue-50/50 space-y-1 text-center">
                   <span className="text-[9px] uppercase font-bold text-blue-700 block tracking-wider">
-                    Ecosystem Reach
+                    Organizations Reached
                   </span>
                   <p className="font-serif text-2xl font-black text-blue-900">
-                    {report.topOrganizations?.length || 0}+
+                    {report.topOrganizations?.length || 0}
                   </p>
                   <span className="text-[10px] text-blue-700 block">
-                    Affiliated Organizations
+                    Recorded Affiliations
                   </span>
                 </div>
 
@@ -2470,9 +2443,9 @@ export const ReportPage: React.FC = () => {
               <div className="p-4 rounded-2xl border border-blue-200 bg-blue-50/50 space-y-1">
                 <span className="text-[10px] uppercase font-bold text-blue-800 block">Organizations Reached</span>
                 <p className="font-serif text-3xl font-black text-blue-900">
-                  {report.topOrganizations?.length || 1}+
+                  {report.topOrganizations?.length || 0}
                 </p>
-                <p className="text-[10px] text-blue-700 font-medium">Institutions & companies</p>
+                <p className="text-[10px] text-blue-700 font-medium">Recorded affiliations</p>
               </div>
 
               <div className="p-4 rounded-2xl border border-purple-200 bg-purple-50/50 space-y-1">
@@ -2969,7 +2942,7 @@ export const ReportPage: React.FC = () => {
                 <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-[#63474D] mb-1">
-                      Official Summit Proceedings & Session Notes
+                      Organizer Session Notes & Proceedings
                     </label>
                     <p className="text-xs text-gray-500 mb-2">
                       Formatted markdown notes displayed in Section 2. Supports <code className="bg-gray-100 px-1 py-0.5 rounded text-[11px]"># Heading</code>, <code className="bg-gray-100 px-1 py-0.5 rounded text-[11px]">## Subheading</code>, <code className="bg-gray-100 px-1 py-0.5 rounded text-[11px]">### Topic</code>, and <code className="bg-gray-100 px-1 py-0.5 rounded text-[11px]">* Bullet</code> points.
@@ -2980,7 +2953,7 @@ export const ReportPage: React.FC = () => {
                       onChange={(e) =>
                         setEditForm({ ...editForm, customNotes: e.target.value })
                       }
-                      placeholder="## Morning Plenary Sessions&#10;* Keynote by JICA on startup ecosystem...&#10;&#10;## Afternoon Masterclasses&#10;* Startup Master Plan Briefing by BCG..."
+                      placeholder="## Morning Sessions&#10;* Opening remarks and keynote highlights...&#10;&#10;## Afternoon Workshops&#10;* Key technical takeaways and group activities..."
                       className="w-full p-4 rounded-2xl border border-gray-300 text-xs sm:text-sm font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#63474D] bg-[#FAF7F5]"
                     />
                   </div>
