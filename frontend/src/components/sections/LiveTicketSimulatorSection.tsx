@@ -223,7 +223,7 @@ export const LiveTicketSimulatorSection: React.FC = () => {
                       />
                     </div>
                     <p className="text-[10px] text-[#756366] font-medium">
-                      Tamper-proof signed entrance credential
+                      Signed QR entrance pass
                     </p>
                   </div>
                 </div>

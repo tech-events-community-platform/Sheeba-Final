@@ -44,6 +44,7 @@ export interface CanonicalAggregatedMetrics {
   roleResponseStats: ReportResponsePopulationStats;
   topOrganizations: Array<{ name: string; count: number }>;
   totalOrganizationsCount: number;
+  totalOrganizationAffiliations: number;
   goalsBreakdown: Array<{ goal: string; count: number; percentage: number }>;
   goalResponseStats: ReportResponsePopulationStats;
   interestsBreakdown: Array<{ name: string; count: number; percentage: number }>;
@@ -128,13 +129,15 @@ export class ReportMetricsAggregator {
       badgeDistribution.speaker;
     const uniqueBadgeHolders = Math.min(Number(input.uniqueBadgeHolders || 0), totalRegistered);
 
-    // Pre-event / event-day vs post-event registration window partitioning
+    // Pre-event / event-day vs post-event registration window partitioning + exact 72h window
     const cutoffDate = computeEventDayExpiration(input.eventDate);
     const cutoffMs = cutoffDate.getTime();
+    const window72hStartMs = cutoffMs - 72 * 60 * 60 * 1000;
     const preBuckets = new Map<string, { label: string; count: number }>();
     const postBuckets = new Map<string, { label: string; count: number }>();
     let preEventCount = 0;
     let postEventCount = 0;
+    let final72HoursCount = 0;
 
     for (const attendee of activeRoster) {
       const rawTs = attendee.registeredAtIso || attendee.registrationDate;
@@ -148,16 +151,20 @@ export class ReportMetricsAggregator {
         continue;
       }
 
+      const tsMs = parsedTs.getTime();
       const dayKey = DAY_KEY_FORMATTER.format(parsedTs);
       const dayLabel = MONTH_DAY_FORMATTER.format(parsedTs);
 
-      if (parsedTs.getTime() > cutoffMs) {
+      if (tsMs > cutoffMs) {
         postEventCount += 1;
         const prev = postBuckets.get(dayKey) || { label: dayLabel, count: 0 };
         prev.count += 1;
         postBuckets.set(dayKey, prev);
       } else {
         preEventCount += 1;
+        if (tsMs >= window72hStartMs) {
+          final72HoursCount += 1;
+        }
         const prev = preBuckets.get(dayKey) || { label: dayLabel, count: 0 };
         prev.count += 1;
         preBuckets.set(dayKey, prev);
@@ -177,6 +184,11 @@ export class ReportMetricsAggregator {
       postEventCount,
       totalCount: totalRegistered,
       cutoffIso: cutoffDate.toISOString(),
+      final72HoursCount,
+      final72HoursRateOfTotal:
+        totalRegistered > 0 ? parseFloat(((final72HoursCount / totalRegistered) * 100).toFixed(1)) : 0,
+      final72HoursRateOfPreEvent:
+        preEventCount > 0 ? parseFloat(((final72HoursCount / preEventCount) * 100).toFixed(1)) : 0,
     };
 
     // Custom question catalog
@@ -194,7 +206,8 @@ export class ReportMetricsAggregator {
     }
 
     const roleCounts: Record<string, number> = {};
-    const orgCounts: Record<string, number> = {};
+    // Case- and whitespace-insensitive deduplication map for organizations
+    const orgNormalizedMap = new Map<string, { displayCounts: Map<string, number>; totalCount: number }>();
     const goalCounts: Record<string, number> = {};
     const interestCounts: Record<string, number> = {};
     const sampleInterests: string[] = [];
@@ -281,7 +294,15 @@ export class ReportMetricsAggregator {
       }
 
       if (foundOrg && foundOrg.length > 1) {
-        orgCounts[foundOrg] = (orgCounts[foundOrg] || 0) + 1;
+        const normKey = foundOrg.toLowerCase().replace(/\s+/g, ' ').trim();
+        const cleanedDisplay = foundOrg.replace(/\s+/g, ' ').trim();
+        const entry = orgNormalizedMap.get(normKey) || {
+          displayCounts: new Map<string, number>(),
+          totalCount: 0,
+        };
+        entry.totalCount += 1;
+        entry.displayCounts.set(cleanedDisplay, (entry.displayCounts.get(cleanedDisplay) || 0) + 1);
+        orgNormalizedMap.set(normKey, entry);
       }
 
       // -----------------------------
@@ -396,13 +417,31 @@ export class ReportMetricsAggregator {
       }))
       .sort((a, b) => b.count - a.count);
 
-    const validOrgEntries = Object.entries(orgCounts)
-      .filter(([name]) => Boolean(this.cleanValue(name)) && name.trim().length > 1)
-      .map(([name, count]) => ({ name, count }))
+    const validOrgEntries = Array.from(orgNormalizedMap.entries())
+      .filter(([, data]) => data.totalCount > 0)
+      .map(([, data]) => {
+        let bestName = '';
+        let bestHits = -1;
+        for (const [variant, hits] of data.displayCounts.entries()) {
+          if (hits > bestHits) {
+            bestHits = hits;
+            bestName = variant;
+          }
+        }
+        return { name: bestName, count: data.totalCount };
+      })
+      .filter((entry) => Boolean(this.cleanValue(entry.name)) && entry.name.trim().length > 1)
       .sort((a, b) => b.count - a.count);
 
     const totalOrganizationsCount = validOrgEntries.length;
+    const totalOrganizationAffiliations = validOrgEntries.reduce((sum, entry) => sum + entry.count, 0);
     const topOrganizations = validOrgEntries.slice(0, 30);
+
+    const isStartupStageDimension =
+      Boolean(matchedRoleQuestionLabel && matchedRoleQuestionLabel.toLowerCase().includes('stage')) ||
+      rolesBreakdown.some((r) =>
+        /mvp|idea stage|launched|generating revenue|scaling|pre-seed|seed/i.test(r.role)
+      );
 
     // Custom QA extraction
     const customQAMap: Record<string, string[]> = {};
@@ -454,9 +493,11 @@ export class ReportMetricsAggregator {
         unanswered: Math.max(totalRegistered - roleRespondents, 0),
         totalRegistrations: totalRegistered,
         questionLabel: matchedRoleQuestionLabel,
+        dimensionType: isStartupStageDimension ? 'startup_stage' : 'participant_role',
       },
       topOrganizations,
       totalOrganizationsCount,
+      totalOrganizationAffiliations,
       goalsBreakdown,
       goalResponseStats: {
         validResponses: goalRespondents,
@@ -659,6 +700,9 @@ export class ReportMetricsAggregator {
         postEventCount: 0,
         totalCount: report.totalRegistered,
         cutoffIso: '',
+        final72HoursCount: 0,
+        final72HoursRateOfTotal: 0,
+        final72HoursRateOfPreEvent: 0,
       },
       totalBadgeRecords,
       uniqueBadgeHolders: uniqueHolders,

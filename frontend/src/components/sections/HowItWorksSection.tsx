@@ -64,9 +64,9 @@ export const HowItWorksSection: React.FC = () => {
       step: '03',
       title: 'Proof & Pledges',
       subtitle: 'Verified Badges & Reports',
-      desc: 'Attendees automatically receive tamper-proof badges in their public profile. Organizers and sponsors access 100% verified attendance reports.',
+      desc: 'Attendees automatically receive digital badges in their public profile. Organizers and sponsors access QR-verified attendance reports.',
       screenHeader: 'sheeba.et/app/record',
-      badgeText: 'Tamper-Proof Proof',
+      badgeText: 'Verified Badges',
       mockContent: (
         <div className="space-y-2 text-left">
           <div className="flex items-center justify-between text-[10px] text-gray-500 font-mono">

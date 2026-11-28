@@ -1270,7 +1270,8 @@ export const ReportPage: React.FC = () => {
                     {report.eventTitle} was organized by {report.organizerName} in {report.eventLocation} on {report.eventDate}.
                   </p>
                 )}
-                {report.eventDescription && (
+                {report.eventDescription &&
+                  !report.aiNarrative?.eventBackground?.toLowerCase().includes(report.eventDescription.trim().toLowerCase().slice(0, 80)) && (
                   <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-700 italic">
                     "{report.eventDescription}"
                   </div>
@@ -1424,11 +1425,13 @@ export const ReportPage: React.FC = () => {
                       <strong className="text-[#2D1F23] font-mono text-sm">{preEventTotal} Candidates</strong>
                     </div>
                     <div className="p-2.5 rounded-xl bg-white border border-gray-200">
-                      <span className="text-[10px] font-bold text-gray-500 uppercase block">Late Surge Velocity</span>
+                      <span className="text-[10px] font-bold text-gray-500 uppercase block">Final 72-Hour Window</span>
                       <strong className="text-emerald-800 font-mono text-sm">
-                        {regData.length > 0 && preEventTotal > 0
-                          ? `${Math.round((regData.slice(-2).reduce((sum, d) => sum + (d?.count || 0), 0) / preEventTotal) * 100)}% final window`
-                          : '0% final window'}
+                        {typeof report.registrationWindowStats?.final72HoursCount === 'number'
+                          ? `${report.registrationWindowStats.final72HoursRateOfTotal}% (${report.registrationWindowStats.final72HoursCount} of ${report.totalRegistered})`
+                          : regData.length > 0 && preEventTotal > 0
+                          ? `${Math.round((regData.slice(-3).reduce((sum, d) => sum + (d?.count || 0), 0) / preEventTotal) * 100)}% final window`
+                          : '0%'}
                       </strong>
                     </div>
                     <div className="p-2.5 rounded-xl bg-white border border-gray-200">
@@ -1590,17 +1593,21 @@ export const ReportPage: React.FC = () => {
               )}
             </div>
 
-            {/* Professional Experience Narrative */}
+            {/* Professional Experience / Startup Stage Narrative */}
             <div className="space-y-2 pt-2">
               <h3 className="font-serif font-bold text-base text-[#2D1F23]">
-                Professional Background Summary
+                {report.roleResponseStats?.dimensionType === 'startup_stage'
+                  ? 'Startup Maturity & Stage Summary'
+                  : 'Professional Background Summary'}
               </h3>
               <div className="text-xs sm:text-sm text-gray-800 leading-relaxed whitespace-pre-line">
                 {report.aiNarrative?.experienceNarrative || (
                   <p>
                     {report.rolesBreakdown && report.rolesBreakdown.length > 0
-                      ? `Role breakdown is based solely on participant responses collected during registration.`
-                      : `No professional experience or role-level responses were collected for this event.`}
+                      ? report.roleResponseStats
+                        ? `Maturity/profile percentages above use the ${report.roleResponseStats.validResponses} valid registration responses as the denominator (${report.roleResponseStats.unanswered} unanswered out of ${report.roleResponseStats.totalRegistrations} total registrations; distinct from ${report.totalAttended} verified physical attendees).`
+                        : `Breakdown is based solely on participant responses collected during registration.`
+                      : `No professional experience or stage-level responses were collected for this event.`}
                   </p>
                 )}
               </div>
@@ -1637,13 +1644,23 @@ export const ReportPage: React.FC = () => {
             {/* Organizations & Institutions Represented */}
             <div className="space-y-3 pt-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="font-serif font-bold text-sm text-[#2D1F23]">
-                  Organizations & Institutions Represented
-                </h3>
+                <div>
+                  <h3 className="font-serif font-bold text-sm text-[#2D1F23]">
+                    Organizations & Institutions Represented
+                  </h3>
+                  {getTotalOrganizationsCount(report) > 0 && (
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      {getTotalOrganizationsCount(report)} distinct normalized organization(s)
+                      {typeof report.totalOrganizationAffiliations === 'number'
+                        ? ` across ${report.totalOrganizationAffiliations} registration affiliation response(s)`
+                        : ''}
+                    </p>
+                  )}
+                </div>
                 <div className="flex items-center gap-2">
                   {getTotalOrganizationsCount(report) > (report.topOrganizations?.length ?? 0) && (
                     <span className="text-[11px] text-gray-500">
-                      Showing top {report.topOrganizations?.length} of {getTotalOrganizationsCount(report)}
+                      Showing top {report.topOrganizations?.length} of {getTotalOrganizationsCount(report)} distinct orgs
                     </span>
                   )}
                   {renderTelemetryPill('Verified Telemetry')}
@@ -1881,9 +1898,9 @@ export const ReportPage: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
               {[
                 { label: 'Attended Badges', count: report.badgeDistribution?.attended ?? 0, icon: '✅', color: 'border-emerald-200 bg-emerald-50/60' },
-                { label: 'Active Participants', count: report.badgeDistribution?.participant ?? 0, icon: '🎖️', color: 'border-blue-200 bg-blue-50/60' },
-                { label: 'Keynote & Speakers', count: report.badgeDistribution?.speaker ?? 0, icon: '🎤', color: 'border-purple-200 bg-purple-50/60' },
-                { label: 'Winners & Finalists', count: report.badgeDistribution?.winner ?? 0, icon: '🏆', color: 'border-amber-200 bg-amber-50/60' },
+                { label: 'Participant Badges', count: report.badgeDistribution?.participant ?? 0, icon: '🎖️', color: 'border-blue-200 bg-blue-50/60' },
+                { label: 'Speaker Badges Awarded', count: report.badgeDistribution?.speaker ?? 0, icon: '🎤', color: 'border-purple-200 bg-purple-50/60' },
+                { label: 'Winner Badges Awarded', count: report.badgeDistribution?.winner ?? 0, icon: '🏆', color: 'border-amber-200 bg-amber-50/60' },
               ].map((b, idx) => (
                 <div key={idx} className={`p-4 rounded-2xl border ${b.color} text-center space-y-1`}>
                   <span className="text-2xl block">{b.icon}</span>
@@ -1892,6 +1909,9 @@ export const ReportPage: React.FC = () => {
                 </div>
               ))}
             </div>
+            <p className="text-[11px] text-gray-500">
+              Counts represent active badge records awarded in Sheeba&apos;s badge table ({getUniqueBadgeHolders(report)} unique verified attendee(s) hold at least one credential). A value of 0 for Speaker Badges Awarded reflects digital badges issued on Sheeba and does not contradict speakers listed in organizer session notes.
+            </p>
           </section>
         );
       case 'sec-voice':
@@ -2152,8 +2172,39 @@ export const ReportPage: React.FC = () => {
                 <p>
                   {report.eventTitle} generated {report.totalRegistered} registration(s) and {report.totalAttended} verified in-person attendee(s) ({report.attendanceRate}% verified turnout)
                   {getTotalOrganizationsCount(report) > 0
-                    ? `, with participation recorded across ${getTotalOrganizationsCount(report)} organization(s).`
+                    ? `, with participant affiliations recorded across ${getTotalOrganizationsCount(report)} distinct organization(s).`
                     : '.'}
+                </p>
+              )}
+            </div>
+
+            <div className="p-5 rounded-2xl border border-gray-200 bg-white space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="font-serif font-bold text-sm text-[#2D1F23]">
+                  Platform Sponsor &amp; Exhibitor Records
+                </h3>
+                {renderTelemetryPill('Verified Telemetry')}
+              </div>
+              {report.sponsorsAndExhibitors && report.sponsorsAndExhibitors.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {report.sponsorsAndExhibitors.map((s, idx) => (
+                    <div key={idx} className="p-3 rounded-xl border border-gray-200 bg-[#FAF7F5] flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#2D1F23] truncate">{s.businessName}</p>
+                        <p className="text-[10px] text-gray-500">
+                          {s.source === 'sponsorship' ? 'Sponsor' : 'Exhibitor / Partner'}
+                          {s.category ? ` · ${s.category}` : ''} · {s.status}
+                        </p>
+                      </div>
+                      <span className="font-mono font-bold text-[#63474D] shrink-0">
+                        {s.isPaid && s.amount > 0 ? `${s.amount.toLocaleString()} ${s.currency}` : 'Partner Booth'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-gray-500 leading-relaxed">
+                  No formal sponsor deals or confirmed exhibitor booth records were linked directly to this event on Sheeba. Institutional organizations summarized elsewhere in this report reflect participant registration affiliations.
                 </p>
               )}
             </div>

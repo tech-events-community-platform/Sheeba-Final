@@ -173,7 +173,7 @@ export const AttendeeListPage: React.FC = () => {
               Give & Approve Badges
             </h1>
             <p className="text-xs text-gray-600 font-light mt-0.5">
-              Select an event to review attendees, verify participation, and issue cryptographically signed organizer badges.
+              Select an event to review attendees, verify participation, and issue digital organizer badges.
             </p>
           </div>
           <span className="text-xs font-semibold text-[#C84B18] bg-[#FAF7F5] px-3 py-1 rounded-xl border border-gray-200 shrink-0">
@@ -442,7 +442,7 @@ export const AttendeeListPage: React.FC = () => {
                   {targetAttendee ? `Give Badge to ${targetAttendee.name}` : `Approve Badges for ${selectedIds.length} Attendees`}
                 </h3>
                 <p className="text-xs text-gray-500 font-light">
-                  {currentEvent?.title || 'Selected Event'} • Permanent cryptographic profile credentials
+                  {currentEvent?.title || 'Selected Event'} • Verifiable profile credentials
                 </p>
               </div>
               <button

@@ -20,7 +20,7 @@ const FAQS = [
   },
   {
     q: 'How does verifiable attendance check-in work on Sheeba?',
-    a: 'When attendees arrive at your event, organizers scan their unique encrypted QR ticket using our dedicated mobile-ready scanner. Once verified, the door check-in is cryptographically recorded, immediately unlocking the attendee\'s permanent attendance badge and verifiable certificate.',
+    a: 'When attendees arrive at your event, organizers scan their signed QR ticket using our mobile-ready scanner. Once verified, the door check-in is timestamped in our database, immediately unlocking the attendee\'s attendance badge and certificate.',
   },
   {
     q: 'How do corporate sponsors partner with tech events on Sheeba?',

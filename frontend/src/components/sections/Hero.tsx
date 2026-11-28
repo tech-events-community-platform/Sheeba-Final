@@ -33,7 +33,7 @@ export default function Hero() {
             <p className="font-sans text-sm sm:text-base text-gray-900 leading-relaxed max-w-2xl font-normal">
               Sheeba turns every attendance that matters into lasting proof. Attendees collect verified credentials of
               everywhere they show up. Organizers publish events with simple registration links, instant QR door check-in,
-              and tamper-proof badges. Sponsors discover impactful upcoming gatherings to back with transparent, verified data.
+              and verifiable badges. Sponsors discover impactful upcoming gatherings to back with transparent, verified data.
             </p>
           </FadeIn>
 

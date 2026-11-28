@@ -167,7 +167,7 @@ export const AttendeeDashboardPage: React.FC = () => {
 
     ctx.fillStyle = '#9ca3af';
     ctx.font = '13px Nunito, sans-serif';
-    ctx.fillText('Cryptographically signed by Sheeba Event Infrastructure • Verifiable at sheeba.events', 60, 840);
+    ctx.fillText('Issued via Sheeba Event Platform • Verifiable at sheeba.events', 60, 840);
     ctx.fillText(`Generated on ${new Date().toLocaleDateString('en-US', { dateStyle: 'long' })}`, 900, 840);
 
     // Download trigger

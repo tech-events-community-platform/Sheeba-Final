@@ -46,7 +46,7 @@ export const RoleSpotlightSection: React.FC = () => {
               </h3>
 
               <p className="text-sm sm:text-base text-[#2D1F23] leading-relaxed font-medium">
-                Every time you attend a gathering that matters, your participation is preserved as authentic, tamper-proof proof. No more digging through inbox clutter for paper tickets or lost confirmation emails. Attendees carry a permanent digital pass wallet and earn official participation badges (from Attended and Participant to Speaker and Winner) recognized by organizations and peers across Ethiopia.
+                Every time you attend a gathering that matters, your participation is recorded as verifiable attendance history. No more digging through inbox clutter for paper tickets or lost confirmation emails. Attendees carry a digital pass wallet and earn official participation badges (from Attended and Participant to Speaker and Winner) recognized by organizations and peers across Ethiopia.
               </p>
 
               <div className="pt-2">

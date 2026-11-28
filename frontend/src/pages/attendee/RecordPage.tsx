@@ -46,7 +46,7 @@ export const RecordPage: React.FC = () => {
       unit: 'Hackathons Completed',
       tier: 'Winner & Participant Tier',
       issuers: 'GDG Addis, ALX Tech Community',
-      proof: 'Cryptographic Credential Badges',
+      proof: 'Verified Digital Badges',
     },
     {
       category: 'Hands-On Technical Workshops',
@@ -73,7 +73,7 @@ export const RecordPage: React.FC = () => {
       unit: 'Total Verified Gatherings',
       tier: 'Top 5% Ecosystem Turnout',
       issuers: 'Sheeba Event Infrastructure',
-      proof: 'Tamper-Proof Portfolio',
+      proof: 'Verified Event Portfolio',
     },
   ];
 
@@ -165,14 +165,14 @@ export const RecordPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. Verified Credential Issuance Ledger */}
+      {/* 3. Verified Credential Issuance Record */}
       <div className="space-y-4 pt-4">
         <div>
           <h2 className="font-serif text-xl font-bold text-sheeba-dark">
-            Organizing Authority Issuance Ledger
+            Organizing Authority Issuance Record
           </h2>
           <p className="text-xs text-gray-500 font-light mt-0.5">
-            Cryptographically signed badge awards permanently bound to this attendee profile.
+            Verifiable badge awards recorded against this attendee profile.
           </p>
         </div>
 

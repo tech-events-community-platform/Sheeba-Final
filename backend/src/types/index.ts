@@ -263,6 +263,7 @@ export interface ReportResponsePopulationStats {
   unanswered: number;
   totalRegistrations: number;
   questionLabel?: string;
+  dimensionType?: 'startup_stage' | 'participant_role';
 }
 
 export interface ReportRegistrationWindowStats {
@@ -270,6 +271,19 @@ export interface ReportRegistrationWindowStats {
   postEventCount: number;
   totalCount: number;
   cutoffIso: string;
+  final72HoursCount: number;
+  final72HoursRateOfTotal: number;
+  final72HoursRateOfPreEvent: number;
+}
+
+export interface ReportSponsorExhibitorRecord {
+  businessName: string;
+  category?: string;
+  source: string;
+  status: string;
+  isPaid: boolean;
+  amount: number;
+  currency: string;
 }
 
 export interface ReportConsistencyCheck {
@@ -315,6 +329,8 @@ export interface SponsorReportData {
   roleResponseStats?: ReportResponsePopulationStats;
   topOrganizations?: Array<{ name: string; count: number }>;
   totalOrganizationsCount?: number;
+  totalOrganizationAffiliations?: number;
+  sponsorsAndExhibitors?: ReportSponsorExhibitorRecord[];
   goalsBreakdown?: Array<{ goal: string; count: number; percentage: number }>;
   goalResponseStats?: ReportResponsePopulationStats;
   interestsBreakdown?: Array<{ name: string; count: number; percentage: number }>;

@@ -34,7 +34,7 @@ export class ReportService {
     }
 
     // Check the cache first using canonical event.id
-    const cacheKey = `report:${event.id}`;
+    const cacheKey = `report:v2:${event.id}`;
 
     if (!forceRefresh) {
       const cached = await CacheService.get<SponsorReportData>(cacheKey);
@@ -139,6 +139,64 @@ export class ReportService {
       customQuestions: event.customQuestions || [],
     });
 
+    // 4b. Fetch real platform sponsor/exhibitor records linked to this event (if any exist).
+    let sponsorsAndExhibitors: NonNullable<SponsorReportData['sponsorsAndExhibitors']> = [];
+    try {
+      const vendorsRes = await query(
+        `SELECT business_name, category, source, status, is_paid, total_organizer_amount
+         FROM event_vendors
+         WHERE event_id = $1
+           AND deleted_at IS NULL
+           AND status IN ('confirmed', 'accepted_awaiting_payment', 'pending')
+         ORDER BY CASE WHEN status = 'confirmed' THEN 0 ELSE 1 END, created_at ASC`,
+        [event.id]
+      );
+      sponsorsAndExhibitors = vendorsRes.rows.map((v: any) => ({
+        businessName: v.business_name,
+        category: v.category || undefined,
+        source: v.source || 'applied',
+        status: v.status || 'pending',
+        isPaid: Boolean(v.is_paid),
+        amount: parseFloat(v.total_organizer_amount || '0'),
+        currency: event.currency || 'ETB',
+      }));
+    } catch (vendorErr) {
+      console.warn('Could not load event sponsor/exhibitor records:', vendorErr);
+    }
+
+    const eventContextForAI = {
+      title: event.title,
+      description: event.description,
+      type: event.type,
+      date: event.date,
+      location: event.location,
+      venueName: event.venueName,
+      organizerName: event.organizerName,
+    };
+
+    const metricsForAI = {
+      totalRegistered: canonical.totalRegistered,
+      totalAttended: canonical.totalAttended,
+      totalCheckInRecords: canonical.totalCheckInRecords,
+      attendanceRate: canonical.attendanceRate,
+      badgeDistribution: canonical.badgeDistribution,
+      uniqueBadgeHolders: canonical.uniqueBadgeHolders,
+      totalBadgeRecords: canonical.totalBadgeRecords,
+      registrationWindowStats: canonical.registrationWindowStats,
+      rolesBreakdown: canonical.rolesBreakdown,
+      roleResponseStats: canonical.roleResponseStats,
+      topOrganizations: canonical.topOrganizations,
+      totalOrganizationsCount: canonical.totalOrganizationsCount,
+      totalOrganizationAffiliations: canonical.totalOrganizationAffiliations,
+      goalsBreakdown: canonical.goalsBreakdown,
+      goalResponseStats: canonical.goalResponseStats,
+      sampleInterests: canonical.sampleInterests,
+      interestResponseStats: canonical.interestResponseStats,
+      hourlyCheckIns: canonical.hourlyCheckIns,
+      customQA: canonical.customQA,
+      sponsorsAndExhibitors,
+    };
+
     // Compute deterministic fingerprint of all verified report metrics for staleness detection
     const metricsHash = crypto
       .createHash('sha256')
@@ -156,11 +214,13 @@ export class ReportService {
           roleResponseStats: canonical.roleResponseStats,
           topOrganizations: canonical.topOrganizations,
           totalOrganizationsCount: canonical.totalOrganizationsCount,
+          totalOrganizationAffiliations: canonical.totalOrganizationAffiliations,
           goalsBreakdown: canonical.goalsBreakdown,
           goalResponseStats: canonical.goalResponseStats,
           interestsBreakdown: canonical.interestsBreakdown,
           interestResponseStats: canonical.interestResponseStats,
           customQA: canonical.customQA,
+          sponsorsAndExhibitors,
         })
       )
       .digest('hex')
@@ -188,7 +248,7 @@ export class ReportService {
         );
         if (savedRes.rowCount && savedRes.rowCount > 0) {
           const savedRow = savedRes.rows[0];
-          finalNarrative = typeof savedRow.ai_narrative === 'string'
+          const savedNarrative = typeof savedRow.ai_narrative === 'string'
             ? JSON.parse(savedRow.ai_narrative)
             : savedRow.ai_narrative;
           isCustomized = true;
@@ -198,19 +258,37 @@ export class ReportService {
             customSections = typeof savedRow.custom_sections === 'string'
               ? JSON.parse(savedRow.custom_sections)
               : savedRow.custom_sections;
-          } else if (finalNarrative && Array.isArray(finalNarrative.customSections)) {
-            customSections = finalNarrative.customSections;
+          } else if (savedNarrative && Array.isArray(savedNarrative.customSections)) {
+            customSections = savedNarrative.customSections;
           }
-          const savedMetricsHash = finalNarrative?._meta?.metricsHash;
+          const savedMetricsHash = savedNarrative?._meta?.metricsHash;
           const narrativeConflicts = ReportMetricsAggregator.findNarrativeCountConflicts(
-            finalNarrative,
+            savedNarrative,
             canonical
           );
-          isNarrativeStale = Boolean(
-            !savedMetricsHash ||
-            savedMetricsHash !== metricsHash ||
-            narrativeConflicts.length > 0
-          );
+          isNarrativeStale = Boolean(!savedMetricsHash || savedMetricsHash !== metricsHash);
+
+          // Automatically heal any saved sections whose embedded numbers/quotes conflict with live verified telemetry
+          if (isNarrativeStale || narrativeConflicts.length > 0) {
+            const freshDeterministic = GeminiService.buildDeterministicNarrative(
+              eventContextForAI,
+              metricsForAI
+            );
+            finalNarrative = {
+              ...GeminiService.verifyAndGroundNarrative(
+                savedNarrative,
+                freshDeterministic,
+                metricsForAI
+              ),
+              _meta: {
+                ...(savedNarrative?._meta || {}),
+                source: 'organizer_edited',
+              },
+            };
+          } else {
+            finalNarrative = savedNarrative;
+          }
+
           reportUpdatedAt = savedRow.updated_at ? new Date(savedRow.updated_at).toISOString() : '';
         }
       } catch (dbErr) {
@@ -219,37 +297,7 @@ export class ReportService {
     }
 
     if (!finalNarrative) {
-      finalNarrative = await GeminiService.generateReportNarrative(
-        {
-          title: event.title,
-          description: event.description,
-          type: event.type,
-          date: event.date,
-          location: event.location,
-          venueName: event.venueName,
-          organizerName: event.organizerName,
-        },
-        {
-          totalRegistered: canonical.totalRegistered,
-          totalAttended: canonical.totalAttended,
-          totalCheckInRecords: canonical.totalCheckInRecords,
-          attendanceRate: canonical.attendanceRate,
-          badgeDistribution: canonical.badgeDistribution,
-          uniqueBadgeHolders: canonical.uniqueBadgeHolders,
-          totalBadgeRecords: canonical.totalBadgeRecords,
-          registrationWindowStats: canonical.registrationWindowStats,
-          rolesBreakdown: canonical.rolesBreakdown,
-          roleResponseStats: canonical.roleResponseStats,
-          topOrganizations: canonical.topOrganizations,
-          totalOrganizationsCount: canonical.totalOrganizationsCount,
-          goalsBreakdown: canonical.goalsBreakdown,
-          goalResponseStats: canonical.goalResponseStats,
-          sampleInterests: canonical.sampleInterests,
-          interestResponseStats: canonical.interestResponseStats,
-          hourlyCheckIns: canonical.hourlyCheckIns,
-          customQA: canonical.customQA,
-        }
-      );
+      finalNarrative = await GeminiService.generateReportNarrative(eventContextForAI, metricsForAI);
       narrativeSource = finalNarrative?._meta?.source === 'ai' ? 'ai' : 'deterministic';
       finalNarrative._meta = {
         ...(finalNarrative._meta || {}),
@@ -290,6 +338,8 @@ export class ReportService {
       roleResponseStats: canonical.roleResponseStats,
       topOrganizations: canonical.topOrganizations,
       totalOrganizationsCount: canonical.totalOrganizationsCount,
+      totalOrganizationAffiliations: canonical.totalOrganizationAffiliations,
+      sponsorsAndExhibitors,
       goalsBreakdown: canonical.goalsBreakdown,
       goalResponseStats: canonical.goalResponseStats,
       interestsBreakdown: canonical.interestsBreakdown,
@@ -307,9 +357,9 @@ export class ReportService {
     };
 
     // Cache the generated report for 10 minutes (600s) under canonical event.id and requested eventId
-    await CacheService.set(`report:${event.id}`, reportData, 600);
+    await CacheService.set(`report:v2:${event.id}`, reportData, 600);
     if (eventId !== event.id) {
-      await CacheService.set(`report:${eventId}`, reportData, 600);
+      await CacheService.set(`report:v2:${eventId}`, reportData, 600);
     }
 
     return reportData;

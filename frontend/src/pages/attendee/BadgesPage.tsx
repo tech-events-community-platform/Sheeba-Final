@@ -95,7 +95,7 @@ export const BadgesPage: React.FC = () => {
             </h1>
           </div>
           <p className="text-xs sm:text-sm text-[#756366] font-light mt-1">
-            Authentic, tamper-proof credentials issued by organizers at verified events.
+            Verifiable digital badges issued by organizers at attended events.
           </p>
         </div>
 
