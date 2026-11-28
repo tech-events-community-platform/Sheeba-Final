@@ -8,7 +8,6 @@
     "build": "tsc && copyfiles -u 2 src/db/schema.sql dist/db",
     "start": "node dist/server.js",
     "db:migrate": "ts-node src/db/migrate.ts",
-    "db:seed": "ts-node src/db/seed.ts",
     "test": "ts-node src/tests/test-all.ts",
     "test:all": "ts-node src/tests/test-all.ts",
     "test:moderation": "ts-node src/tests/test_content_moderation.ts",
