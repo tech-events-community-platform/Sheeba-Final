@@ -48,6 +48,52 @@ const renderInlineMarkdown = (line: string) => {
   });
 };
 
+const getTotalOrganizationsCount = (reportData?: SponsorReportData | null) =>
+  reportData?.totalOrganizationsCount ?? reportData?.topOrganizations?.length ?? 0;
+
+const getEffectiveNarrativeSource = (
+  reportData?: SponsorReportData | null
+): 'ai' | 'deterministic' | 'organizer_edited' => {
+  if (!reportData) return 'deterministic';
+  if (reportData.narrativeSource) return reportData.narrativeSource;
+  if (reportData.aiNarrative?._meta?.source) return reportData.aiNarrative._meta.source;
+  if (reportData.isCustomized) return 'organizer_edited';
+  return 'deterministic';
+};
+
+const renderTelemetryPill = (label = 'Verified Telemetry') => (
+  <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider font-bold text-[#2A7B5F] bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 shrink-0">
+    <ShieldCheck className="w-3 h-3" />
+    {label}
+  </span>
+);
+
+const renderNarrativeProvenancePill = (reportData?: SponsorReportData | null) => {
+  const source = getEffectiveNarrativeSource(reportData);
+  if (source === 'organizer_edited') {
+    return (
+      <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider font-bold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200 shrink-0">
+        <Edit3 className="w-3 h-3" />
+        Edited by Organizer
+      </span>
+    );
+  }
+  if (source === 'ai') {
+    return (
+      <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider font-bold text-indigo-800 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-200 shrink-0">
+        <Sparkles className="w-3 h-3" />
+        AI-Assisted Summary
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider font-bold text-[#63474D] bg-[#FAF7F5] px-2.5 py-1 rounded-full border border-[#E8DDD7] shrink-0">
+      <CheckCircle2 className="w-3 h-3" />
+      Deterministic Summary
+    </span>
+  );
+};
+
 const renderFormattedNotes = (text: string) => {
   if (!text) return null;
   const blocks = text.split(/\n\n+/);
@@ -671,6 +717,27 @@ export const ReportPage: React.FC = () => {
     }
   };
 
+  const handleRefreshStaleNarrative = async () => {
+    if (!selectedEventId) return;
+    if (report?.isCustomized) {
+      const confirmRefresh = window.confirm(
+        'Your saved report includes manual organizer edits, and the underlying event metrics have changed. Refreshing will regenerate the narrative from the latest verified metrics and clear those manual narrative edits. Continue?'
+      );
+      if (!confirmRefresh) return;
+    }
+
+    setIsResettingReport(true);
+    try {
+      const freshReport = await api.reports.resetEventReport(selectedEventId);
+      setReport(freshReport);
+      setSections(DEFAULT_STANDARD_SECTIONS);
+    } catch (err: any) {
+      alert(err.message || 'Failed to regenerate report narrative.');
+    } finally {
+      setIsResettingReport(false);
+    }
+  };
+
   // 1. Fetch events list strictly for the current organizer
   useEffect(() => {
     const fetchEvents = async () => {
@@ -886,18 +953,19 @@ export const ReportPage: React.FC = () => {
                     Edit Section
                   </button>
                 )}
-                <span className="text-[10px] uppercase tracking-wider font-bold text-[#2A7B5F] bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                  Verified Performance
-                </span>
+                {renderTelemetryPill('Verified Telemetry')}
               </div>
             </div>
 
             {/* At-a-Glance Event Key Parameters Bullet Points */}
             <div className="bg-[#FAF7F5] border border-[#E8DDD7] p-6 rounded-2xl space-y-3.5">
-              <h3 className="font-serif font-bold text-xs uppercase tracking-wider text-[#63474D] flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#2A7B5F]" />
-                Event Highlights & Core Parameters
-              </h3>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="font-serif font-bold text-xs uppercase tracking-wider text-[#63474D] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#2A7B5F]" />
+                  Event Highlights & Core Parameters
+                </h3>
+                {renderTelemetryPill('Verified Telemetry')}
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-gray-700 leading-relaxed">
                 <div className="flex items-start gap-2.5 bg-white p-3.5 rounded-xl border border-gray-200/80 shadow-2xs">
                   <span className="w-2 h-2 rounded-full bg-[#63474D] mt-1.5 shrink-0" />
@@ -905,8 +973,8 @@ export const ReportPage: React.FC = () => {
                     <strong className="text-[#2D1F23] block">Community Mobilization:</strong>
                     <span>
                       Recorded <strong>{report.totalRegistered}</strong> registered participant(s)
-                      {report.topOrganizations && report.topOrganizations.length > 0 ? (
-                        <> across <strong>{report.topOrganizations.length}</strong> recorded organization(s).</>
+                      {getTotalOrganizationsCount(report) > 0 ? (
+                        <> across <strong>{getTotalOrganizationsCount(report)}</strong> recorded organization(s).</>
                       ) : (
                         <> through Sheeba event registration.</>
                       )}
@@ -947,12 +1015,20 @@ export const ReportPage: React.FC = () => {
             </div>
 
             {/* Substantive Multi-Paragraph Executive Narrative */}
-            <div className="text-xs sm:text-sm text-gray-800 leading-relaxed space-y-4 whitespace-pre-line bg-white p-6 rounded-2xl border border-gray-200 shadow-2xs">
-              {report.aiNarrative?.executiveSummary || (
-                <p>
-                  Hosted by <strong>{report.organizerName}</strong> in <strong>{report.eventLocation}</strong> on <strong>{report.eventDate}</strong>, <strong>{report.eventTitle}</strong> recorded <strong>{report.totalRegistered} registration(s)</strong>, with <strong>{report.totalAttended} attendee(s) verified</strong> through Sheeba's QR-based check-in system, resulting in a <strong>{report.attendanceRate}% verified attendance rate</strong>.
-                </p>
-              )}
+            <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-2 flex-wrap">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                  Executive Narrative Synthesis
+                </span>
+                {renderNarrativeProvenancePill(report)}
+              </div>
+              <div className="text-xs sm:text-sm text-gray-800 leading-relaxed space-y-4 whitespace-pre-line">
+                {report.aiNarrative?.executiveSummary || (
+                  <p>
+                    Hosted by <strong>{report.organizerName}</strong> in <strong>{report.eventLocation}</strong> on <strong>{report.eventDate}</strong>, <strong>{report.eventTitle}</strong> recorded <strong>{report.totalRegistered} registration(s)</strong>, with <strong>{report.totalAttended} attendee(s) verified</strong> through Sheeba's QR-based check-in system, resulting in a <strong>{report.attendanceRate}% verified attendance rate</strong>.
+                  </p>
+                )}
+              </div>
             </div>
 
             {/* Visually Appealing Attendance Conversion & Verification Flow Diagram */}
@@ -1500,8 +1576,8 @@ export const ReportPage: React.FC = () => {
             <div className="text-xs sm:text-sm text-gray-800 leading-relaxed whitespace-pre-line">
               {report.aiNarrative?.organizationsNarrative || (
                 <p>
-                  {report.topOrganizations && report.topOrganizations.length > 0
-                    ? `Participants reported affiliations with ${report.topOrganizations.length} distinct organization(s) during registration.`
+                  {getTotalOrganizationsCount(report) > 0
+                    ? `Participants reported affiliations with ${getTotalOrganizationsCount(report)} distinct organization(s) during registration.`
                     : `No organizational affiliations were recorded during registration for this event.`}
                 </p>
               )}
@@ -1509,9 +1585,19 @@ export const ReportPage: React.FC = () => {
 
             {/* Organizations & Institutions Represented */}
             <div className="space-y-3 pt-2">
-              <h3 className="font-serif font-bold text-sm text-[#2D1F23]">
-                Organizations & Institutions Represented
-              </h3>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="font-serif font-bold text-sm text-[#2D1F23]">
+                  Organizations & Institutions Represented
+                </h3>
+                <div className="flex items-center gap-2">
+                  {getTotalOrganizationsCount(report) > (report.topOrganizations?.length ?? 0) && (
+                    <span className="text-[11px] text-gray-500">
+                      Showing top {report.topOrganizations?.length} of {getTotalOrganizationsCount(report)}
+                    </span>
+                  )}
+                  {renderTelemetryPill('Verified Telemetry')}
+                </div>
+              </div>
               {report.topOrganizations && report.topOrganizations.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {report.topOrganizations.map((org, i) => (
@@ -1725,7 +1811,7 @@ export const ReportPage: React.FC = () => {
             {/* Credential Distribution Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
               {[
-                { label: 'Verified Attendees', count: report.badgeDistribution?.attended ?? report.totalAttended ?? 0, icon: '✅', color: 'border-emerald-200 bg-emerald-50/60' },
+                { label: 'Attended Badges', count: report.badgeDistribution?.attended ?? 0, icon: '✅', color: 'border-emerald-200 bg-emerald-50/60' },
                 { label: 'Active Participants', count: report.badgeDistribution?.participant ?? 0, icon: '🎖️', color: 'border-blue-200 bg-blue-50/60' },
                 { label: 'Keynote & Speakers', count: report.badgeDistribution?.speaker ?? 0, icon: '🎤', color: 'border-purple-200 bg-purple-50/60' },
                 { label: 'Winners & Finalists', count: report.badgeDistribution?.winner ?? 0, icon: '🏆', color: 'border-amber-200 bg-amber-50/60' },
@@ -1753,7 +1839,10 @@ export const ReportPage: React.FC = () => {
                   {sectionNumber}. Attendee Voice
                 </h2>
               </div>
-              {renderSectionHeaderActions(section, index)}
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderTelemetryPill('Verified Registration Responses')}
+                {renderSectionHeaderActions(section, index)}
+              </div>
             </div>
 
               {report.aiNarrative?.attendeeVoice && report.aiNarrative.attendeeVoice.length > 0 ? (
@@ -1803,7 +1892,10 @@ export const ReportPage: React.FC = () => {
                   {sectionNumber}. AI-Generated Audience Analysis
                 </h2>
               </div>
-              {renderSectionHeaderActions(section, index)}
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderNarrativeProvenancePill(report)}
+                {renderSectionHeaderActions(section, index)}
+              </div>
             </div>
 
               {report.aiNarrative?.audienceDeepAnalysis ? (
@@ -1869,7 +1961,10 @@ export const ReportPage: React.FC = () => {
                   {sectionNumber}. Key Empirical Findings
                 </h2>
               </div>
-              {renderSectionHeaderActions(section, index)}
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderNarrativeProvenancePill(report)}
+                {renderSectionHeaderActions(section, index)}
+              </div>
             </div>
 
             {report.aiNarrative?.keyFindings && report.aiNarrative.keyFindings.length > 0 ? (
@@ -1906,7 +2001,10 @@ export const ReportPage: React.FC = () => {
                   {sectionNumber}. Opportunities & Recommendations
                 </h2>
               </div>
-              {renderSectionHeaderActions(section, index)}
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderNarrativeProvenancePill(report)}
+                {renderSectionHeaderActions(section, index)}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1940,8 +2038,8 @@ export const ReportPage: React.FC = () => {
                 </span>
                 <p className="text-xs leading-relaxed font-medium">
                   {report.aiNarrative?.structuredRecommendations?.communityDevelopment ||
-                    (report.topOrganizations && report.topOrganizations.length > 0
-                      ? `Build follow-up collaborations with the ${report.topOrganizations.length} organization(s) represented in registration records.`
+                    (getTotalOrganizationsCount(report) > 0
+                      ? `Build follow-up collaborations with the ${getTotalOrganizationsCount(report)} organization(s) represented in registration records.`
                       : 'Enable optional organization/affiliation fields at registration to identify institutional partnership opportunities.')}
                 </p>
               </div>
@@ -1978,11 +2076,14 @@ export const ReportPage: React.FC = () => {
             </div>
 
             <div className="text-xs sm:text-sm text-gray-800 leading-relaxed space-y-3 whitespace-pre-line bg-[#FAF7F5] p-6 rounded-2xl border border-[#E8DDD7]">
+              <div className="flex items-center justify-end">
+                {renderNarrativeProvenancePill(report)}
+              </div>
               {report.aiNarrative?.partnerImpactSummary || (
                 <p>
                   {report.eventTitle} generated {report.totalRegistered} registration(s) and {report.totalAttended} verified in-person attendee(s) ({report.attendanceRate}% verified turnout)
-                  {report.topOrganizations && report.topOrganizations.length > 0
-                    ? `, with participation recorded across ${report.topOrganizations.length} organization(s).`
+                  {getTotalOrganizationsCount(report) > 0
+                    ? `, with participation recorded across ${getTotalOrganizationsCount(report)} organization(s).`
                     : '.'}
                 </p>
               )}
@@ -2003,7 +2104,7 @@ export const ReportPage: React.FC = () => {
                 {sectionNumber}. Strategic Conclusion & Executive Summary
               </h2>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 {renderSectionHeaderActions(
                   section,
                   index,
@@ -2017,9 +2118,7 @@ export const ReportPage: React.FC = () => {
                     Edit Conclusion
                   </button>
                 )}
-                <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 uppercase">
-                  Audited Performance Verified
-                </span>
+                {renderNarrativeProvenancePill(report)}
               </div>
             </div>
 
@@ -2030,8 +2129,8 @@ export const ReportPage: React.FC = () => {
               ) : (
                 <p>
                   <strong>{report.eventTitle}</strong> recorded <strong>{report.totalRegistered} registration(s)</strong> and <strong>{report.totalAttended} verified check-in(s)</strong> via Sheeba's QR verification system, representing a <strong>{report.attendanceRate}% verified attendance rate</strong>
-                  {report.topOrganizations && report.topOrganizations.length > 0
-                    ? ` across ${report.topOrganizations.length} recorded organization(s).`
+                  {getTotalOrganizationsCount(report) > 0
+                    ? ` across ${getTotalOrganizationsCount(report)} recorded organization(s).`
                     : '.'}
                 </p>
               )}
@@ -2039,9 +2138,12 @@ export const ReportPage: React.FC = () => {
 
             {/* 4-Pillar Executive Impact Scorecard */}
             <div className="space-y-3">
-              <h3 className="font-serif font-bold text-sm text-[#2D1F23]">
-                Executive Impact Scorecard
-              </h3>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="font-serif font-bold text-sm text-[#2D1F23]">
+                  Executive Impact Scorecard
+                </h3>
+                {renderTelemetryPill('Verified Telemetry')}
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/50 space-y-1 text-center">
                   <span className="text-[9px] uppercase font-bold text-emerald-700 block tracking-wider">
@@ -2060,7 +2162,7 @@ export const ReportPage: React.FC = () => {
                     Organizations Reached
                   </span>
                   <p className="font-serif text-2xl font-black text-blue-900">
-                    {report.topOrganizations?.length || 0}
+                    {getTotalOrganizationsCount(report)}
                   </p>
                   <span className="text-[10px] text-blue-700 block">
                     Recorded Affiliations
@@ -2401,13 +2503,43 @@ export const ReportPage: React.FC = () => {
             ))}
           </div>
 
+      {report.isNarrativeStale && (
+        <div className="print:hidden bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <h3 className="font-serif font-bold text-sm text-amber-950">
+                Report Narrative Out of Sync With Latest Event Metrics
+              </h3>
+              <p className="text-xs text-amber-900 leading-relaxed">
+                Registrations, check-ins, or badge counts changed after this saved narrative was generated. Live numbers below reflect current verified telemetry, while written sections are from an earlier snapshot.
+              </p>
+            </div>
+          </div>
+          <Button
+            onClick={handleRefreshStaleNarrative}
+            disabled={isResettingReport || isSavingReport}
+            variant="outline"
+            size="sm"
+            icon={<RotateCcw className={`w-3.5 h-3.5 ${isResettingReport ? 'animate-spin' : ''}`} />}
+            className="whitespace-nowrap bg-white border-amber-300 text-amber-950 hover:bg-amber-100 shrink-0 text-xs"
+          >
+            {isResettingReport ? 'Regenerating...' : 'Refresh Narrative from Latest Metrics'}
+          </Button>
+        </div>
+      )}
+
       <div ref={reportContainerRef} className="space-y-12 print:space-y-8 text-[#2D1F23]">
           {/* ========================================================================= */}
           {/* COVER & HEADER SECTION                                                    */}
           {/* ========================================================================= */}
           <div className="sheeba-report-section bg-white rounded-3xl border border-[#E8DDD7] p-8 sm:p-12 shadow-xs space-y-6 print:break-inside-avoid print:p-6 print:rounded-2xl print:border print:border-[#E8DDD7] print:shadow-none">
             <div className="border-b border-gray-200 pb-8 space-y-4">
-              <div className="flex items-center justify-end">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {renderTelemetryPill('Verified Telemetry')}
+                  {renderNarrativeProvenancePill(report)}
+                </div>
                 <span className="text-[10px] font-mono text-gray-400 font-semibold">
                   REPORT REF: SHEEBA-{report?.eventId ? report.eventId.slice(0, 8).toUpperCase() : 'EVENT'}
                 </span>
@@ -2443,7 +2575,7 @@ export const ReportPage: React.FC = () => {
               <div className="p-4 rounded-2xl border border-blue-200 bg-blue-50/50 space-y-1">
                 <span className="text-[10px] uppercase font-bold text-blue-800 block">Organizations Reached</span>
                 <p className="font-serif text-3xl font-black text-blue-900">
-                  {report.topOrganizations?.length || 0}
+                  {getTotalOrganizationsCount(report)}
                 </p>
                 <p className="text-[10px] text-blue-700 font-medium">Recorded affiliations</p>
               </div>

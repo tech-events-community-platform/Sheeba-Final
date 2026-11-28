@@ -75,6 +75,7 @@ export interface SponsorReportData {
   attendees?: AttendeeRosterItem[];
   rolesBreakdown?: { role: string; count: number; percentage: number }[];
   topOrganizations?: { name: string; count: number }[];
+  totalOrganizationsCount?: number;
   goalsBreakdown?: { goal: string; count: number; percentage: number }[];
   interestsBreakdown?: { name: string; count: number; percentage: number }[];
   sampleInterests?: string[];
@@ -112,10 +113,18 @@ export interface SponsorReportData {
     impactHighlights?: string[];
     recommendations?: string[];
     strategicConclusion?: string;
+    _meta?: {
+      source?: 'ai' | 'deterministic' | 'organizer_edited';
+      metricsHash?: string;
+      generatedAt?: string;
+    };
   };
   customNotes?: string;
   customSections?: IReportSectionItem[];
   isCustomized?: boolean;
+  isNarrativeStale?: boolean;
+  narrativeSource?: 'ai' | 'deterministic' | 'organizer_edited';
+  metricsHash?: string;
   updatedAt?: string;
 }
 

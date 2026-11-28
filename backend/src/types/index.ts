@@ -281,6 +281,7 @@ export interface SponsorReportData {
   attendees: AttendeeRosterItem[];
   rolesBreakdown?: Array<{ role: string; count: number; percentage: number }>;
   topOrganizations?: Array<{ name: string; count: number }>;
+  totalOrganizationsCount?: number;
   goalsBreakdown?: Array<{ goal: string; count: number; percentage: number }>;
   interestsBreakdown?: Array<{ name: string; count: number; percentage: number }>;
   sampleInterests?: string[];
@@ -318,10 +319,18 @@ export interface SponsorReportData {
     impactHighlights?: string[];
     recommendations?: string[];
     strategicConclusion?: string;
+    _meta?: {
+      source?: 'ai' | 'deterministic' | 'organizer_edited';
+      metricsHash?: string;
+      generatedAt?: string;
+    };
   };
   customNotes?: string;
   customSections?: IReportSectionItem[];
   isCustomized?: boolean;
+  isNarrativeStale?: boolean;
+  narrativeSource?: 'ai' | 'deterministic' | 'organizer_edited';
+  metricsHash?: string;
   updatedAt?: string;
 }
 

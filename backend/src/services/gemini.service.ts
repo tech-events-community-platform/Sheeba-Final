@@ -51,45 +51,349 @@ export interface AINarrativeReport {
   impactHighlights?: string[];
   recommendations?: string[];
   strategicConclusion?: string;
+  _meta?: {
+    source?: 'ai' | 'deterministic' | 'organizer_edited';
+    metricsHash?: string;
+    generatedAt?: string;
+  };
 }
 
+export interface ReportMetricsForAI {
+  totalRegistered: number;
+  totalAttended: number;
+  attendanceRate: number;
+  badgeDistribution?: {
+    attended: number;
+    participant: number;
+    winner: number;
+    speaker: number;
+  };
+  rolesBreakdown?: Array<{
+    role: string;
+    count: number;
+    percentage: number;
+  }>;
+  topOrganizations?: Array<{
+    name: string;
+    count: number;
+  }>;
+  totalOrganizationsCount?: number;
+  goalsBreakdown?: Array<{
+    goal: string;
+    count: number;
+    percentage: number;
+  }>;
+  sampleInterests?: string[];
+  hourlyCheckIns?: Array<{
+    hour: string;
+    count: number;
+  }>;
+  customQA?: Array<{
+    question: string;
+    sampleAnswers: string[];
+  }>;
+}
+
+const REPORT_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  required: [
+    'executiveSummary',
+    'eventBackground',
+    'objectives',
+    'deliveryNarrative',
+    'audienceOverview',
+    'experienceNarrative',
+    'organizationsNarrative',
+    'interestsNarrative',
+    'motivationNarrative',
+    'engagementNarrative',
+    'communityFindings',
+    'attendeeVoice',
+    'audienceDeepAnalysis',
+    'performanceAnalysis',
+    'keyFindings',
+    'structuredRecommendations',
+    'partnerImpactSummary',
+    'strategicConclusion',
+  ],
+  properties: {
+    executiveSummary: { type: 'STRING' },
+    eventBackground: { type: 'STRING' },
+    objectives: { type: 'STRING' },
+    deliveryNarrative: { type: 'STRING' },
+    audienceOverview: { type: 'STRING' },
+    experienceNarrative: { type: 'STRING' },
+    organizationsNarrative: { type: 'STRING' },
+    interestsNarrative: { type: 'STRING' },
+    motivationNarrative: { type: 'STRING' },
+    engagementNarrative: { type: 'STRING' },
+    communityFindings: { type: 'STRING' },
+    attendeeVoice: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        required: ['quote', 'theme', 'explanation'],
+        properties: {
+          quote: { type: 'STRING' },
+          theme: { type: 'STRING' },
+          explanation: { type: 'STRING' },
+        },
+      },
+    },
+    audienceDeepAnalysis: {
+      type: 'OBJECT',
+      required: ['profile', 'keyThemes', 'emergingInterests', 'communityOpportunities'],
+      properties: {
+        profile: { type: 'STRING' },
+        keyThemes: { type: 'STRING' },
+        emergingInterests: { type: 'STRING' },
+        communityOpportunities: { type: 'STRING' },
+      },
+    },
+    performanceAnalysis: { type: 'STRING' },
+    keyFindings: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        required: ['title', 'evidence'],
+        properties: {
+          title: { type: 'STRING' },
+          evidence: { type: 'STRING' },
+        },
+      },
+    },
+    structuredRecommendations: {
+      type: 'OBJECT',
+      required: ['futureProgramming', 'mentorship', 'communityDevelopment'],
+      properties: {
+        futureProgramming: { type: 'STRING' },
+        mentorship: { type: 'STRING' },
+        communityDevelopment: { type: 'STRING' },
+      },
+    },
+    partnerImpactSummary: { type: 'STRING' },
+    strategicConclusion: { type: 'STRING' },
+  },
+};
+
 export class GeminiService {
+  /**
+   * Deterministically verifies AI output against actual platform metrics and replaces
+   * any hallucinated quotes, empty-section fabrications, or conflicting numbers.
+   */
+  public static verifyAndGroundNarrative(
+    candidate: AINarrativeReport,
+    fallback: AINarrativeReport,
+    metrics: ReportMetricsForAI
+  ): AINarrativeReport {
+    const hasRoles = Boolean(metrics.rolesBreakdown && metrics.rolesBreakdown.length > 0);
+    const hasOrgs = Boolean(metrics.topOrganizations && metrics.topOrganizations.length > 0);
+    const hasGoals = Boolean(metrics.goalsBreakdown && metrics.goalsBreakdown.length > 0);
+    const hasInterests = Boolean(metrics.sampleInterests && metrics.sampleInterests.length > 0);
+    const hasCustomQA = Boolean(metrics.customQA && metrics.customQA.length > 0);
+    const hasHourly = Boolean(metrics.hourlyCheckIns && metrics.hourlyCheckIns.length > 0);
+
+    // 1. Verify attendeeVoice quotes match verbatim answers from customQA
+    const allowedQuotes = new Set<string>();
+    const rawQuotesMap = new Map<string, string>();
+    (metrics.customQA || []).forEach((qa) => {
+      (qa.sampleAnswers || []).forEach((ans) => {
+        const clean = String(ans || '').trim();
+        if (clean) {
+          const norm = clean.toLowerCase().replace(/\s+/g, ' ');
+          allowedQuotes.add(norm);
+          rawQuotesMap.set(norm, clean);
+        }
+      });
+    });
+
+    const verifiedVoices = hasCustomQA && Array.isArray(candidate.attendeeVoice)
+      ? candidate.attendeeVoice
+          .map((item) => {
+            const normQuote = String(item?.quote || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            const exact = rawQuotesMap.get(normQuote);
+            if (!exact) return null;
+            return {
+              quote: exact,
+              theme: String(item?.theme || 'Attendee Response').trim(),
+              explanation: String(item?.explanation || 'Recorded registration response.').trim(),
+            };
+          })
+          .filter((v): v is { quote: string; theme: string; explanation: string } => v !== null)
+      : [];
+
+    // 2. Numeric consistency guard: ensure any percentage in executiveSummary / strategicConclusion
+    // is grounded in verified metrics (attendanceRate or recorded breakdown percentages)
+    const allowedPercents = new Set<number>([
+      metrics.attendanceRate,
+      Math.round(metrics.attendanceRate),
+      ...(metrics.rolesBreakdown || []).map((r) => r.percentage),
+      ...(metrics.goalsBreakdown || []).map((g) => g.percentage),
+    ]);
+
+    const hasUnverifiedPercentage = (text?: string): boolean => {
+      if (!text) return false;
+      const matches = text.match(/(\d+(?:\.\d+)?)\s*%/g) || [];
+      for (const m of matches) {
+        const val = parseFloat(m.replace('%', '').trim());
+        if (!isNaN(val) && !allowedPercents.has(val) && !allowedPercents.has(Math.round(val))) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const pickGroundedText = (aiText: string | undefined, fallbackText: string, hasData: boolean): string => {
+      if (!hasData) return fallbackText;
+      const trimmed = (aiText || '').trim();
+      if (!trimmed || hasUnverifiedPercentage(trimmed)) return fallbackText;
+      return trimmed;
+    };
+
+    const executiveSummary =
+      candidate.executiveSummary?.trim() && !hasUnverifiedPercentage(candidate.executiveSummary)
+        ? candidate.executiveSummary.trim()
+        : fallback.executiveSummary;
+
+    const strategicConclusion =
+      candidate.strategicConclusion?.trim() && !hasUnverifiedPercentage(candidate.strategicConclusion)
+        ? candidate.strategicConclusion.trim()
+        : fallback.strategicConclusion || '';
+
+    const deliveryNarrative =
+      candidate.deliveryNarrative?.trim() && !hasUnverifiedPercentage(candidate.deliveryNarrative)
+        ? candidate.deliveryNarrative.trim()
+        : fallback.deliveryNarrative || '';
+
+    const performanceAnalysis = pickGroundedText(
+      candidate.performanceAnalysis,
+      fallback.performanceAnalysis || '',
+      metrics.totalRegistered > 0 || hasHourly
+    );
+
+    const verifiedFindings =
+      Array.isArray(candidate.keyFindings) &&
+      candidate.keyFindings.length > 0 &&
+      candidate.keyFindings.every(
+        (f) => f?.title && f?.evidence && !hasUnverifiedPercentage(f.evidence)
+      )
+        ? candidate.keyFindings
+        : fallback.keyFindings;
+
+    return {
+      executiveSummary,
+      eventBackground: candidate.eventBackground?.trim() || fallback.eventBackground,
+      objectives: candidate.objectives?.trim() || fallback.objectives,
+      deliveryNarrative,
+      audienceOverview: pickGroundedText(candidate.audienceOverview, fallback.audienceOverview, hasRoles),
+      experienceNarrative: pickGroundedText(
+        candidate.experienceNarrative,
+        fallback.experienceNarrative || '',
+        hasRoles
+      ),
+      organizationsNarrative: pickGroundedText(
+        candidate.organizationsNarrative,
+        fallback.organizationsNarrative,
+        hasOrgs
+      ),
+      interestsNarrative: pickGroundedText(
+        candidate.interestsNarrative,
+        fallback.interestsNarrative,
+        hasInterests
+      ),
+      motivationNarrative: pickGroundedText(
+        candidate.motivationNarrative,
+        fallback.motivationNarrative,
+        hasGoals
+      ),
+      engagementNarrative:
+        candidate.engagementNarrative?.trim() && !hasUnverifiedPercentage(candidate.engagementNarrative)
+          ? candidate.engagementNarrative.trim()
+          : fallback.engagementNarrative,
+      communityFindings: pickGroundedText(
+        candidate.communityFindings,
+        fallback.communityFindings || '',
+        hasCustomQA
+      ),
+      attendeeVoice: verifiedVoices.length > 0 ? verifiedVoices : fallback.attendeeVoice || [],
+      audienceDeepAnalysis: {
+        profile: pickGroundedText(
+          candidate.audienceDeepAnalysis?.profile,
+          fallback.audienceDeepAnalysis?.profile || '',
+          hasRoles
+        ),
+        keyThemes: pickGroundedText(
+          candidate.audienceDeepAnalysis?.keyThemes,
+          fallback.audienceDeepAnalysis?.keyThemes || '',
+          hasInterests || hasGoals || hasCustomQA
+        ),
+        emergingInterests: pickGroundedText(
+          candidate.audienceDeepAnalysis?.emergingInterests,
+          fallback.audienceDeepAnalysis?.emergingInterests || '',
+          hasInterests
+        ),
+        communityOpportunities: pickGroundedText(
+          candidate.audienceDeepAnalysis?.communityOpportunities,
+          fallback.audienceDeepAnalysis?.communityOpportunities || '',
+          hasOrgs
+        ),
+      },
+      performanceAnalysis,
+      keyFindings: verifiedFindings,
+      structuredRecommendations: {
+        futureProgramming: pickGroundedText(
+          candidate.structuredRecommendations?.futureProgramming,
+          fallback.structuredRecommendations?.futureProgramming || '',
+          hasInterests
+        ),
+        mentorship: pickGroundedText(
+          candidate.structuredRecommendations?.mentorship,
+          fallback.structuredRecommendations?.mentorship || '',
+          hasRoles
+        ),
+        communityDevelopment: pickGroundedText(
+          candidate.structuredRecommendations?.communityDevelopment,
+          fallback.structuredRecommendations?.communityDevelopment || '',
+          hasOrgs
+        ),
+      },
+      partnerImpactSummary:
+        candidate.partnerImpactSummary?.trim() && !hasUnverifiedPercentage(candidate.partnerImpactSummary)
+          ? candidate.partnerImpactSummary.trim()
+          : fallback.partnerImpactSummary,
+      eventIntroduction: candidate.eventBackground?.trim() || fallback.eventBackground,
+      demographicAnalysis: pickGroundedText(candidate.audienceOverview, fallback.audienceOverview, hasRoles),
+      thematicTakeaways: pickGroundedText(candidate.interestsNarrative, fallback.interestsNarrative, hasInterests),
+      impactHighlights: verifiedFindings.map(
+        (finding) => `${finding.title}: ${String(finding.evidence || '').slice(0, 140)}`
+      ),
+      recommendations: [
+        pickGroundedText(
+          candidate.structuredRecommendations?.futureProgramming,
+          fallback.structuredRecommendations?.futureProgramming || '',
+          hasInterests
+        ),
+        pickGroundedText(
+          candidate.structuredRecommendations?.mentorship,
+          fallback.structuredRecommendations?.mentorship || '',
+          hasRoles
+        ),
+        pickGroundedText(
+          candidate.structuredRecommendations?.communityDevelopment,
+          fallback.structuredRecommendations?.communityDevelopment || '',
+          hasOrgs
+        ),
+      ],
+      strategicConclusion,
+      _meta: {
+        source: 'ai',
+      },
+    };
+  }
+
   static async generateReportNarrative(
     event: EventContextForAI,
-    metrics: {
-      totalRegistered: number;
-      totalAttended: number;
-      attendanceRate: number;
-      badgeDistribution?: {
-        attended: number;
-        participant: number;
-        winner: number;
-        speaker: number;
-      };
-      rolesBreakdown?: Array<{
-        role: string;
-        count: number;
-        percentage: number;
-      }>;
-      topOrganizations?: Array<{
-        name: string;
-        count: number;
-      }>;
-      goalsBreakdown?: Array<{
-        goal: string;
-        count: number;
-        percentage: number;
-      }>;
-      sampleInterests?: string[];
-      hourlyCheckIns?: Array<{
-        hour: string;
-        count: number;
-      }>;
-      customQA?: Array<{
-        question: string;
-        sampleAnswers: string[];
-      }>;
-    }
+    metrics: ReportMetricsForAI
   ): Promise<AINarrativeReport> {
     const apiKey = process.env.GEMINI_API_KEY;
 
@@ -199,8 +503,10 @@ export class GeminiService {
         ? `The available registration data provides the following role distribution: ${topRoles}.\n\nThis information indicates the types of participants reached by the event, but it should not be interpreted as a measure of professional seniority unless experience level was explicitly collected during registration.`
         : `No experience-level or role-specific responses were recorded during registration. Therefore, the professional experience distribution of attendees cannot be determined from the available data.`;
 
+      const orgTotal = metrics.totalOrganizationsCount ?? (metrics.topOrganizations?.length || 0);
+
       const organizationsNarrative = hasOrgs
-        ? `Participants reported affiliations across ${metrics.topOrganizations!.length} distinct organization(s), including ${topOrgs}.\n\nThis organizational representation demonstrates the range of institutions represented in the registration data. The available data can therefore be used to document cross-organizational participation without assuming additional affiliations that were not submitted.`
+        ? `Participants reported affiliations across ${orgTotal} distinct organization(s), including ${topOrgs}.\n\nThis organizational representation demonstrates the range of institutions represented in the registration data. The available data can therefore be used to document cross-organizational participation without assuming additional affiliations that were not submitted.`
         : `No organizational affiliations were recorded during registration. As a result, the event's institutional or cross-sector representation cannot be determined from the available data.`;
 
       const interestsNarrative = hasInterests
@@ -372,11 +678,16 @@ export class GeminiService {
         impactHighlights,
         recommendations,
         strategicConclusion,
+        _meta: {
+          source: 'deterministic',
+        },
       };
     };
 
+    const fallbackReport = generateFallback();
+
     if (!apiKey) {
-      return generateFallback();
+      return fallbackReport;
     }
 
     const prompt = `
@@ -569,6 +880,13 @@ Do not wrap the JSON in markdown.
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({
+              systemInstruction: {
+                parts: [
+                  {
+                    text: 'You are a strictly factual event analytics writer. Report ONLY verified facts, counts, percentages, organizations, and verbatim quotes present in the supplied JSON payload. Never invent statistics, partners, or quotations. When an input array is empty, explicitly state that no data was recorded for that category.',
+                  },
+                ],
+              },
               contents: [
                 {
                   parts: [
@@ -579,7 +897,10 @@ Do not wrap the JSON in markdown.
                 },
               ],
               generationConfig: {
+                temperature: 0,
+                topP: 0.1,
                 responseMimeType: 'application/json',
+                responseSchema: REPORT_RESPONSE_SCHEMA,
               },
             }),
           }
@@ -612,7 +933,7 @@ Do not wrap the JSON in markdown.
         const parsed = JSON.parse(cleaned);
 
         if (parsed.executiveSummary) {
-          return {
+          const candidateReport: AINarrativeReport = {
             executiveSummary:
               parsed.executiveSummary,
 
@@ -677,51 +998,11 @@ Do not wrap the JSON in markdown.
             partnerImpactSummary:
               parsed.partnerImpactSummary || '',
 
-            // Legacy / convenience mappings
-            eventIntroduction:
-              parsed.eventBackground ||
-              parsed.eventIntroduction ||
-              '',
-
-            demographicAnalysis:
-              parsed.audienceOverview ||
-              parsed.demographicAnalysis ||
-              '',
-
-            thematicTakeaways:
-              parsed.interestsNarrative ||
-              parsed.thematicTakeaways ||
-              '',
-
-            impactHighlights:
-              Array.isArray(parsed.keyFindings)
-                ? parsed.keyFindings.map(
-                    (finding: any) =>
-                      `${finding.title}: ${String(
-                        finding.evidence || ''
-                      ).slice(0, 120)}...`
-                  )
-                : [],
-
-            recommendations:
-              parsed.structuredRecommendations
-                ? [
-                    parsed
-                      .structuredRecommendations
-                      .futureProgramming,
-                    parsed
-                      .structuredRecommendations
-                      .mentorship,
-                    parsed
-                      .structuredRecommendations
-                      .communityDevelopment,
-                  ]
-                : [],
-
             strategicConclusion:
-              parsed.strategicConclusion ||
-              '',
+              parsed.strategicConclusion || '',
           };
+
+          return GeminiService.verifyAndGroundNarrative(candidateReport, fallbackReport, metrics);
         }
       } catch (modelErr) {
         console.warn(
@@ -735,6 +1016,6 @@ Do not wrap the JSON in markdown.
       'All Gemini models failed, using master report fallback.'
     );
 
-    return generateFallback();
+    return fallbackReport;
   }
 }

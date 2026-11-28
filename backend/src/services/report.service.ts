@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { query } from '../config/db';
 import { UserRole, SponsorReportData } from '../types';
 import { EventService } from './event.service';
@@ -70,42 +71,37 @@ export class ReportService {
       badgeCounts[badge.badge_code] = parseInt(badge.count, 10);
     }
 
-    // If attendance badges do not exist, use actual check-ins.
-    if (badgeCounts.attended === 0 && checkedIn.length > 0) {
-      badgeCounts.attended = checkedIn.length;
-    }
-
-    // 3. Registration timeline.
+    // 3. Registration timeline (strictly active, non-deleted registrations).
     const velocityRes = await query(
       `SELECT
-        TO_CHAR(registered_at, 'Mon DD') AS reg_date,
+        TO_CHAR(registered_at AT TIME ZONE 'Africa/Addis_Ababa', 'Mon DD') AS reg_date,
         COUNT(*)::INTEGER AS count
        FROM registrations
        WHERE event_id = $1
          AND status = 'registered'
-       GROUP BY reg_date, DATE_TRUNC('day', registered_at)
-       ORDER BY DATE_TRUNC('day', registered_at) ASC`,
+         AND deleted_at IS NULL
+       GROUP BY reg_date, DATE_TRUNC('day', registered_at AT TIME ZONE 'Africa/Addis_Ababa')
+       ORDER BY DATE_TRUNC('day', registered_at AT TIME ZONE 'Africa/Addis_Ababa') ASC`,
       [event.id]
     );
 
-    const registrationsOverTime =
-      velocityRes.rows.length > 0
-        ? velocityRes.rows.map((row) => ({
-            date: row.reg_date,
-            count: parseInt(row.count, 10),
-          }))
-        : [{ date: event.date, count: roster.length || 1 }];
+    const registrationsOverTime = velocityRes.rows.map((row) => ({
+      date: row.reg_date,
+      count: parseInt(row.count, 10),
+    }));
 
-    // 4. Hourly check-in distribution (chronological).
+    // 4. Hourly check-in distribution from active, non-voided check-ins (single source of truth).
     const hourlyRes = await query(
       `SELECT
-        TO_CHAR(checked_in_at, 'HH12:00 AM') AS checkin_hour,
-        DATE_TRUNC('hour', checked_in_at) AS trunc_hour,
+        TO_CHAR(ci.approved_at AT TIME ZONE 'Africa/Addis_Ababa', 'HH12:00 AM') AS checkin_hour,
+        DATE_TRUNC('hour', ci.approved_at AT TIME ZONE 'Africa/Addis_Ababa') AS trunc_hour,
         COUNT(*)::INTEGER AS count
-       FROM tickets
-       WHERE event_id = $1
-         AND status = 'CHECKED_IN'
-         AND checked_in_at IS NOT NULL
+       FROM check_ins ci
+       JOIN registrations r ON ci.registration_id = r.id
+       WHERE ci.event_id = $1
+         AND ci.voided_at IS NULL
+         AND r.deleted_at IS NULL
+         AND r.status = 'registered'
        GROUP BY checkin_hour, trunc_hour
        ORDER BY trunc_hour ASC`,
       [event.id]
@@ -130,6 +126,9 @@ export class ReportService {
     const goalCounts: Record<string, number> = {};
     const interestCounts: Record<string, number> = {};
     const sampleInterests: string[] = [];
+    let roleRespondents = 0;
+    let goalRespondents = 0;
+    let interestRespondents = 0;
 
     // Prepare custom question lookup.
     const questionList: Array<{
@@ -198,7 +197,9 @@ export class ReportService {
 
       if (foundRole && String(foundRole).trim()) {
         const cleanedRole = String(foundRole).trim();
-
+        if (cleanedRole.toUpperCase() !== 'N/A') {
+          roleRespondents += 1;
+        }
         roleCounts[cleanedRole] =
           (roleCounts[cleanedRole] || 0) + 1;
       }
@@ -298,16 +299,21 @@ export class ReportService {
           ? foundInterests
           : String(foundInterests).split(/[,;\n]/);
 
+        let hadValidInterest = false;
         interestList.forEach((item: any) => {
           const cleaned = String(item).trim();
 
           if (cleaned && cleaned.toUpperCase() !== 'N/A') {
+            hadValidInterest = true;
             interestCounts[cleaned] = (interestCounts[cleaned] || 0) + 1;
             if (!sampleInterests.includes(cleaned)) {
               sampleInterests.push(cleaned);
             }
           }
         });
+        if (hadValidInterest) {
+          interestRespondents += 1;
+        }
       }
 
       // -----------------------------
@@ -351,65 +357,72 @@ export class ReportService {
           ? foundGoals
           : String(foundGoals).split(/[,;\n]/);
 
+        let hadValidGoal = false;
         goalList.forEach((item: any) => {
           const cleaned = String(item).trim();
 
           if (cleaned && cleaned.toUpperCase() !== 'N/A') {
+            hadValidGoal = true;
             goalCounts[cleaned] =
               (goalCounts[cleaned] || 0) + 1;
           }
         });
+        if (hadValidGoal) {
+          goalRespondents += 1;
+        }
       }
     });
 
-    // 7. Calculate role percentages (sorted descending).
+    // 7. Calculate role percentages among role respondents (sorted descending).
     const rolesBreakdown = Object.entries(roleCounts)
       .filter(([role]) => role && role.toUpperCase() !== 'N/A')
       .map(([role, count]) => ({
         role,
         count,
         percentage:
-          roster.length > 0
-            ? Math.round((count / roster.length) * 100)
+          roleRespondents > 0
+            ? Math.round((count / roleRespondents) * 100)
             : 0,
       }))
       .sort((a, b) => b.count - a.count);
 
-    // 8. Calculate goal percentages (sorted descending).
+    // 8. Calculate goal percentages among goal respondents (sorted descending).
     const goalsBreakdown = Object.entries(goalCounts)
       .filter(([goal]) => goal && goal.toUpperCase() !== 'N/A')
       .map(([goal, count]) => ({
         goal,
         count,
         percentage:
-          roster.length > 0
-            ? Math.round((count / roster.length) * 100)
+          goalRespondents > 0
+            ? Math.round((count / goalRespondents) * 100)
             : 0,
       }))
       .sort((a, b) => b.count - a.count);
 
-    // 8b. Calculate interests & sector percentages (sorted descending).
+    // 8b. Calculate interests & sector percentages among interest respondents (sorted descending).
     const interestsBreakdown = Object.entries(interestCounts)
       .filter(([name]) => name && name.toUpperCase() !== 'N/A')
       .map(([name, count]) => ({
         name: name === 'Other' ? 'Other / Cross-Sector Tech' : name,
         count,
         percentage:
-          roster.length > 0
-            ? Math.round((count / roster.length) * 100)
+          interestRespondents > 0
+            ? Math.round((count / interestRespondents) * 100)
             : 0,
       }))
       .sort((a, b) => b.count - a.count);
 
-    // 9. Rank organizations by attendee count (clean invalid names).
-    const topOrganizations = Object.entries(orgCounts)
+    // 9. Rank organizations by attendee count (clean invalid names, preserve true total count).
+    const validOrgEntries = Object.entries(orgCounts)
       .filter(([name]) => name && name.trim().length > 1 && !['n/a', 'none', 'na', 'nil', '-', 'unknown'].includes(name.trim().toLowerCase()))
       .map(([name, count]) => ({
         name,
         count,
       }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 30);
+      .sort((a, b) => b.count - a.count);
+
+    const totalOrganizationsCount = validOrgEntries.length;
+    const topOrganizations = validOrgEntries.slice(0, 30);
 
     // 10. Extract custom question responses.
     const customQAMap: Record<string, string[]> = {};
@@ -474,12 +487,34 @@ export class ReportService {
         sampleAnswers: answers.slice(0, 10),
       }));
 
-        // 11. Check if organizer has saved a customized report in event_reports
+    // Compute deterministic fingerprint of all verified report metrics for staleness detection
+    const metricsHash = crypto
+      .createHash('sha256')
+      .update(
+        JSON.stringify({
+          totalRegistered: roster.length,
+          totalAttended: checkedIn.length,
+          attendanceRate,
+          badgeCounts,
+          rolesBreakdown,
+          topOrganizations,
+          totalOrganizationsCount,
+          goalsBreakdown,
+          interestsBreakdown,
+          customQA,
+        })
+      )
+      .digest('hex')
+      .slice(0, 16);
+
+    // 11. Check if organizer has saved a customized report in event_reports
     let finalNarrative: any = null;
     let isCustomized = false;
     let customNotes = '';
     let customSections: SponsorReportData['customSections'] = [];
     let reportUpdatedAt = '';
+    let isNarrativeStale = false;
+    let narrativeSource: 'ai' | 'deterministic' | 'organizer_edited' = 'deterministic';
 
     if (!forceRefresh) {
       try {
@@ -498,6 +533,7 @@ export class ReportService {
             ? JSON.parse(savedRow.ai_narrative)
             : savedRow.ai_narrative;
           isCustomized = true;
+          narrativeSource = 'organizer_edited';
           customNotes = savedRow.custom_notes || '';
           if (savedRow.custom_sections) {
             customSections = typeof savedRow.custom_sections === 'string'
@@ -506,6 +542,8 @@ export class ReportService {
           } else if (finalNarrative && Array.isArray(finalNarrative.customSections)) {
             customSections = finalNarrative.customSections;
           }
+          const savedMetricsHash = finalNarrative?._meta?.metricsHash;
+          isNarrativeStale = Boolean(savedMetricsHash && savedMetricsHash !== metricsHash);
           reportUpdatedAt = savedRow.updated_at ? new Date(savedRow.updated_at).toISOString() : '';
         }
       } catch (dbErr) {
@@ -536,12 +574,20 @@ export class ReportService {
           },
           rolesBreakdown,
           topOrganizations,
+          totalOrganizationsCount,
           goalsBreakdown,
           sampleInterests,
           hourlyCheckIns,
           customQA,
         }
       );
+      narrativeSource = finalNarrative?._meta?.source === 'ai' ? 'ai' : 'deterministic';
+      finalNarrative._meta = {
+        ...(finalNarrative._meta || {}),
+        source: narrativeSource,
+        metricsHash,
+        generatedAt: new Date().toISOString(),
+      };
     }
 
     // 12. Build the complete report.
@@ -568,6 +614,7 @@ export class ReportService {
       attendees: roster,
       rolesBreakdown,
       topOrganizations,
+      totalOrganizationsCount,
       goalsBreakdown,
       interestsBreakdown,
       sampleInterests: interestsBreakdown.map((i) => i.name),
@@ -575,6 +622,9 @@ export class ReportService {
       customNotes,
       customSections,
       isCustomized,
+      isNarrativeStale,
+      narrativeSource,
+      metricsHash,
       updatedAt: reportUpdatedAt || undefined,
     };
 
@@ -700,9 +750,14 @@ export class ReportService {
     // Get current baseline report
     const currentReport = await this.getEventReport(eventId, userId, userRole, false);
 
-    const mergedNarrative = {
+    const mergedNarrative: any = {
       ...(currentReport.aiNarrative || {}),
       ...(data.aiNarrative || {}),
+      _meta: {
+        source: 'organizer_edited',
+        metricsHash: currentReport.metricsHash,
+        generatedAt: new Date().toISOString(),
+      },
     };
 
     const notesToSave = data.customNotes !== undefined ? data.customNotes : (currentReport.customNotes || '');
