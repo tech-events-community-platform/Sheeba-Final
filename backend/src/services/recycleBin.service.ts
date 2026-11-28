@@ -1,4 +1,4 @@
-import { query } from '../config/db';
+import { query, getClient } from '../config/db';
 import { CacheService } from './cache.service';
 import { AuditService } from './audit.service';
 import { SubscriptionService } from './subscription.service';
@@ -1272,7 +1272,7 @@ export class RecycleBinService {
         throw err;
       }
 
-      await query('DELETE FROM users WHERE id = $1', [entityId]);
+      await this.hardDeleteUserRow(entityId);
 
       await CacheService.delPattern('*http:*/api/admin*');
 
@@ -1324,6 +1324,26 @@ export class RecycleBinService {
     }
 
     throw new Error(`Unsupported entity type "${entityType}" for permanent deletion.`);
+  }
+
+  /**
+   * Safely removes a user row inside a transaction after clearing non-cascading nullable references
+   */
+  static async hardDeleteUserRow(targetUserId: string): Promise<void> {
+    const client = await getClient();
+    try {
+      await client.query('BEGIN');
+      await client.query('UPDATE tickets SET checked_in_by = NULL WHERE checked_in_by = $1', [targetUserId]);
+      await client.query('UPDATE badge_awards SET revoked_by = NULL WHERE revoked_by = $1', [targetUserId]);
+      await client.query('UPDATE event_reports SET updated_by = NULL WHERE updated_by = $1', [targetUserId]);
+      await client.query('DELETE FROM users WHERE id = $1', [targetUserId]);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   /**

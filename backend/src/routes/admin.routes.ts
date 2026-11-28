@@ -26,6 +26,7 @@ router.patch('/users/:id/request-additional-info', validateParams(idParamSchema)
 router.patch('/users/:id/approve-sponsor', validateParams(idParamSchema), AdminController.approveSponsor);
 router.patch('/users/:id/reject-sponsor', validateParams(idParamSchema), AdminController.rejectSponsor);
 router.patch('/users/:id/status', validateParams(idParamSchema), AdminController.toggleUserStatus);
+router.delete('/users/:id', validateParams(idParamSchema), AdminController.deleteUser);
 router.get('/payments', AdminController.getPayments);
 
 // Organizer Subscriptions & Event Allowance Management

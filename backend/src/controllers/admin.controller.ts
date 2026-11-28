@@ -432,4 +432,24 @@ export class AdminController {
       next(error);
     }
   }
+
+  static async deleteUser(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const id = req.params.id as string;
+      const adminId = req.user?.userId;
+      if (!adminId) {
+        return sendError(res, 'Authentication required.', 401);
+      }
+
+      const permanent =
+        req.query.permanent === 'true' ||
+        req.body?.permanent === true;
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+
+      const result = await AdminService.deleteUser(id, adminId, { permanent, reason });
+      return sendSuccess(res, result, result.message);
+    } catch (error) {
+      next(error);
+    }
+  }
 }

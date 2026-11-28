@@ -43,6 +43,7 @@ import {
   UserCheck,
   Lock,
   Unlock,
+  Trash2,
 } from 'lucide-react';
 
 type AdminTab =
@@ -106,6 +107,18 @@ export const AdminDashboardPage: React.FC = () => {
   const [eventOrganizerFilter, setEventOrganizerFilter] = useState<string>('All');
   const [selectedEventRoster, setSelectedEventRoster] = useState<{ event: Event; roster: any[] } | null>(null);
   const [rosterLoading, setRosterLoading] = useState<boolean>(false);
+
+  // Delete User Modal State
+  const [deleteUserTarget, setDeleteUserTarget] = useState<{
+    id: string;
+    name: string;
+    email: string;
+    roleLabel: string;
+  } | null>(null);
+  const [deleteUserReason, setDeleteUserReason] = useState<string>('');
+  const [deleteUserPermanent, setDeleteUserPermanent] = useState<boolean>(false);
+  const [deletingUser, setDeletingUser] = useState<boolean>(false);
+  const [deleteUserError, setDeleteUserError] = useState<string | null>(null);
 
   // -------------------------------------------------------------
   // TAB 4: PLATFORM-WIDE ATTENDEES STATE
@@ -346,6 +359,37 @@ export const AdminDashboardPage: React.FC = () => {
       await fetchDashboardMetrics();
     } catch (err: any) {
       alert(err.message || 'Approval failed.');
+    }
+  };
+
+  const openDeleteUserModal = (
+    target: { id: string; name: string; email: string; roleLabel: string }
+  ) => {
+    setDeleteUserTarget(target);
+    setDeleteUserReason('');
+    setDeleteUserPermanent(false);
+    setDeleteUserError(null);
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteUserTarget) return;
+    try {
+      setDeletingUser(true);
+      setDeleteUserError(null);
+      await api.admin.deleteUser(deleteUserTarget.id, {
+        permanent: deleteUserPermanent,
+        reason: deleteUserReason,
+      });
+      setDeleteUserTarget(null);
+      await Promise.all([
+        fetchDashboardMetrics(),
+        fetchSubscriptions(),
+        fetchPlatformAttendees(),
+      ]);
+    } catch (err: any) {
+      setDeleteUserError(err?.message || 'Failed to delete user account.');
+    } finally {
+      setDeletingUser(false);
     }
   };
 
@@ -870,6 +914,21 @@ export const AdminDashboardPage: React.FC = () => {
                               >
                                 {sub.isActive ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                               </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openDeleteUserModal({
+                                    id: sub.organizerId,
+                                    name: sub.organization || sub.organizerName,
+                                    email: sub.organizerEmail,
+                                    roleLabel: 'Organizer',
+                                  })
+                                }
+                                className="p-1 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
+                                title="Delete Organizer Account"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -1092,14 +1151,31 @@ export const AdminDashboardPage: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-3.5 px-4 text-right">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openAttendeeHistory(att)}
-                            icon={<Eye className="w-3 h-3" />}
-                          >
-                            Registration History
-                          </Button>
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openAttendeeHistory(att)}
+                              icon={<Eye className="w-3 h-3" />}
+                            >
+                              Registration History
+                            </Button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openDeleteUserModal({
+                                  id: att.id,
+                                  name: att.name,
+                                  email: att.email,
+                                  roleLabel: 'Attendee',
+                                })
+                              }
+                              className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 border border-red-200 cursor-pointer"
+                              title="Delete Attendee Account"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1789,6 +1865,85 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="pt-2 text-right">
               <Button variant="outline" size="sm" onClick={() => setSelectedEventRoster(null)}>
                 Close
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Delete User Account Modal */}
+      {deleteUserTarget && (
+        <Modal
+          isOpen={true}
+          onClose={() => {
+            setDeleteUserTarget(null);
+            setDeleteUserError(null);
+          }}
+          title="Delete User Account"
+        >
+          <div className="space-y-4 text-xs text-[#2D1F23]">
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 space-y-1">
+              <p className="font-bold">
+                Delete {deleteUserTarget.roleLabel}: {deleteUserTarget.name}
+              </p>
+              <p className="text-[11px]">{deleteUserTarget.email}</p>
+              <p className="text-[11px] pt-1">
+                {deleteUserPermanent
+                  ? 'Permanent deletion immediately removes the user account. Users with settled/refunded payments cannot be permanently deleted.'
+                  : 'This disables login immediately and moves the account to the Admin Recycle Bin (restorable for 30 days).'}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-[#756366] block">
+                Reason (Optional — recorded in Audit Log)
+              </label>
+              <input
+                type="text"
+                value={deleteUserReason}
+                onChange={(e) => setDeleteUserReason(e.target.value)}
+                placeholder="e.g., Duplicate account, policy violation, user request..."
+                className="w-full px-3 py-2 rounded-xl border border-[#E8DDD7] bg-white text-xs text-[#2D1F23] focus:outline-none focus:border-[#63474D]"
+              />
+            </div>
+
+            <label className="flex items-start gap-2 p-2.5 rounded-xl bg-[#FAF7F5] border border-[#E8DDD7] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={deleteUserPermanent}
+                onChange={(e) => setDeleteUserPermanent(e.target.checked)}
+                className="mt-0.5 rounded border-[#E8DDD7] text-red-600 focus:ring-red-500"
+              />
+              <span className="text-[11px] text-[#2D1F23]">
+                <strong>Permanently delete immediately</strong> (bypass Recycle Bin; cannot be undone)
+              </span>
+            </label>
+
+            {deleteUserError && (
+              <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px]">
+                {deleteUserError}
+              </div>
+            )}
+
+            <div className="pt-2 flex justify-end gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setDeleteUserTarget(null);
+                  setDeleteUserError(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                isLoading={deletingUser}
+                onClick={handleConfirmDeleteUser}
+                className="bg-red-600 hover:bg-red-700 text-white"
+              >
+                {deleteUserPermanent ? 'Permanently Delete' : 'Move to Recycle Bin'}
               </Button>
             </div>
           </div>

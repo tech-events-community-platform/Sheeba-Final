@@ -2393,6 +2393,19 @@ export const api = {
       return res.data;
     },
 
+    deleteUser: async (userId: string, options?: { permanent?: boolean; reason?: string }) => {
+      const queryStr = options?.permanent ? '?permanent=true' : '';
+      const res = await requestApi(`/admin/users/${userId}${queryStr}`, {
+        method: 'DELETE',
+        body: JSON.stringify({
+          permanent: Boolean(options?.permanent),
+          reason: options?.reason?.trim() || undefined,
+        }),
+      });
+      clearApiCache();
+      return res.data;
+    },
+
     getSponsorshipApplications: async (params?: { status?: string; search?: string; page?: number; limit?: number }) => {
       const queryParts: string[] = [];
       if (params?.status && params.status !== 'ALL') queryParts.push(`status=${encodeURIComponent(params.status)}`);
