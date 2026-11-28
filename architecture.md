@@ -92,9 +92,11 @@ This document provides a comprehensive overview of the programming languages, so
 
 - **Database Server:** [Neon Serverless PostgreSQL 16](https://neon.tech/) (Auto-scaling, connection pooled)
 - **Distributed Cache:** [Redis / Upstash Serverless Redis](https://upstash.com/) (Key-value cache, pattern invalidation, rate limiter)
-- **Asset CDN & Cloud Storage:** [Cloudinary](https://cloudinary.com/) (Image hosting for event posters, organizer logos, and sponsor assets)
+- **Asset CDN & Cloud Storage:** [Cloudinary](https://cloudinary.com/) (Image hosting for event posters, organizer logos, payment receipts, and sponsor assets)
 - **Identity Provider:** [Google Identity Services / OAuth 2.0](https://developers.google.com/identity)
-- **Email Delivery Gateway:** SMTP via Nodemailer (with async background retry queues)
+- **Email Delivery Gateway:** [Brevo Transactional Email API](https://www.brevo.com/) backed by a durable PostgreSQL `notification_outbox` retry worker (`NotificationQueueService`)
+- **Ethiopian Payment Verification:** [Links.et](https://links.et/) receipt & transaction verification (Telebirr, CBE, CBE Birr, Awash) plus offline receipt review
+- **AI Intelligence & Matching:** Google Gemini API (`GeminiService` for post-event impact narratives; `EmbeddingService` & `RankingEngine` for sponsor-event matching, with deterministic local fallbacks)
 
 ---
 
@@ -211,8 +213,11 @@ Business rules are isolated into dedicated, testable domain services rather than
 ---
 
 #### 6. External Cloud Integrations
-- **Cloudinary:** All media files (organization logos, company logos, event poster banners, proof-of-payment bank receipts) are uploaded directly to organized cloud folders (`sheeba_event_posters`, `sheeba_organization_logos`, `sheeba_sponsor_logos`) and stored as permanent HTTPS URLs in PostgreSQL.
+- **Cloudinary:** All media files (organization logos, company logos, event poster banners, proof-of-payment bank receipts) are uploaded via the rate-limited backend proxy to organized cloud folders (`sheeba_event_posters`, `sheeba_organization_logos`, `sheeba_sponsor_logos`, `sheeba_receipts`, `sheeba_deliverables`) and stored as permanent HTTPS URLs in PostgreSQL.
 - **Google Identity Platform:** OAuth 2.0 verification for frictionless, one-click sign-in.
-- **Nodemailer / SMTP:** Asynchronous queue sending automated emails for organizer approvals, password setups, and accepted sponsorship deal notifications.
-- **Dynamic QR Code Engine:** Uses cryptographic hashes to generate verifiable QR passes for attendees and tickets.
+- **Brevo REST API & Durable Outbox (`NotificationQueueService`):** Asynchronous PostgreSQL outbox queue (`notification_outbox`) dispatching automated emails for OTPs, organizer approvals, manual registration credentials, and sponsorship deal notifications.
+- **Links.et Payment Verification (`PaymentService`):** Server-side verification of Telebirr, CBE, CBE Birr, and Awash transactions and receipt screenshots.
+- **Gemini AI (`GeminiService` & `SponsorMatchingService`):** Generates structured event impact report narratives and semantic embeddings/recommendations for sponsors, with deterministic local fallbacks when `GEMINI_API_KEY` is absent.
+- **Organizer Subscriptions (`SubscriptionService`):** Enforces per-organizer event creation allowances with row-level `FOR UPDATE` locking and allowance audit history.
+- **Dynamic QR Code Engine:** Uses cryptographic JWT-signed tokens to generate verifiable QR passes for attendees and tickets.
 

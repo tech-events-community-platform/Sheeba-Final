@@ -20,7 +20,7 @@ ENV NODE_ENV=production
 
 # Install only production dependencies
 COPY package*.json ./
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # Copy compiled JavaScript and DB migrations schema from builder
 COPY --chown=node:node --from=builder /app/dist ./dist

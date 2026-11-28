@@ -27,6 +27,7 @@ const router = Router();
 router.post(
   '/applications',
   authenticate,
+  authorizeRoles('organizer', 'admin'),
   validateBody(createApplicationSchema),
   SponsorshipController.createApplication
 );
@@ -34,6 +35,7 @@ router.post(
 router.get(
   '/organizer/my-applications',
   authenticate,
+  authorizeRoles('organizer', 'admin'),
   SponsorshipController.getMyApplications
 );
 
@@ -64,6 +66,7 @@ router.get(
 router.delete(
   ['/applications/:id', '/applications'],
   authenticate,
+  authorizeRoles('organizer', 'admin'),
   validateParams(idParamSchema),
   SponsorshipController.deleteApplication
 );
@@ -104,6 +107,7 @@ router.post(
 router.get(
   '/sponsor/my-deals',
   authenticate,
+  authorizeRoles('sponsor', 'admin'),
   validateQuery(sponsorDealsQuerySchema),
   SponsorshipController.getMyDeals
 );
@@ -111,6 +115,7 @@ router.get(
 router.patch(
   ['/deals/:id', '/deals'],
   authenticate,
+  authorizeRoles('sponsor', 'admin'),
   validateParams(idParamSchema),
   validateBody(updateDealSchema),
   SponsorshipController.updateDeal

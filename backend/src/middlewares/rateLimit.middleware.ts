@@ -44,3 +44,25 @@ export const authLimiter = rateLimit({
   },
 });
 
+/**
+ * Upload Limiter:
+ * - Guards Cloudinary upload endpoints against abuse / storage exhaustion.
+ * - In development / test: skipped.
+ * - In production: 25 uploads per 15 minutes per IP.
+ */
+export const uploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => {
+    if (process.env.NODE_ENV !== 'production') return true;
+    const ip = req.ip || req.socket.remoteAddress || '';
+    return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+  },
+  message: {
+    success: false,
+    message: 'Too many upload requests. Please try again after a few minutes.',
+  },
+});
+

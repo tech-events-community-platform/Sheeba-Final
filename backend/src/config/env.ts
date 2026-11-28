@@ -34,19 +34,27 @@ export const ENV = {
 };
 
 if (ENV.NODE_ENV === 'production') {
-  if (
-    !process.env.JWT_SECRET ||
-    process.env.JWT_SECRET === 'sheba_default_jwt_secret_change_in_prod' ||
-    process.env.JWT_SECRET === 'super_secret_jwt_session_key_sheba_2026'
-  ) {
-    console.error('🚨 [SECURITY WARNING]: JWT_SECRET is using a default or example placeholder in production! Set a real high-entropy secret in Dokploy.');
+  const jwtPlaceholderValues = new Set([
+    'sheba_default_jwt_secret_change_in_prod',
+    'super_secret_jwt_session_key_sheba_2026',
+  ]);
+  const ticketPlaceholderValues = new Set([
+    'sheba_default_ticket_secret_change_in_prod',
+    'super_secret_qr_signing_key_sheba_2026',
+  ]);
+
+  if (!process.env.JWT_SECRET || jwtPlaceholderValues.has(process.env.JWT_SECRET.trim())) {
+    throw new Error(
+      '🚨 [SECURITY ERROR]: JWT_SECRET must be set to a strong non-default secret in production.'
+    );
   }
   if (
     !process.env.TICKET_SIGNING_SECRET ||
-    process.env.TICKET_SIGNING_SECRET === 'sheba_default_ticket_secret_change_in_prod' ||
-    process.env.TICKET_SIGNING_SECRET === 'super_secret_qr_signing_key_sheba_2026'
+    ticketPlaceholderValues.has(process.env.TICKET_SIGNING_SECRET.trim())
   ) {
-    console.error('🚨 [SECURITY WARNING]: TICKET_SIGNING_SECRET is using a default or example placeholder in production! Set a real high-entropy secret in Dokploy.');
+    throw new Error(
+      '🚨 [SECURITY ERROR]: TICKET_SIGNING_SECRET must be set to a strong non-default secret in production.'
+    );
   }
 }
 

@@ -6,9 +6,14 @@ import type { UserRole } from '../../types/user';
 interface ProtectedRouteProps {
   allowedRoles?: UserRole[];
   requireScannerAccess?: boolean;
+  unauthenticatedRedirect?: string;
 }
 
-export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles, requireScannerAccess }) => {
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
+  allowedRoles,
+  requireScannerAccess,
+  unauthenticatedRedirect,
+}) => {
   const { user, isAuthenticated, role, isLoading } = useAuth();
   const location = useLocation();
 
@@ -26,6 +31,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles, re
 
   // 2. Unauthenticated: Redirect to login while safely preserving the intended destination
   if (!isAuthenticated || !user || !role) {
+    if (unauthenticatedRedirect) {
+      return <Navigate to={unauthenticatedRedirect} replace state={{ from: location }} />;
+    }
     if (allowedRoles && allowedRoles.includes('SPONSOR')) {
       return <Navigate to="/sponsor/auth" replace />;
     }

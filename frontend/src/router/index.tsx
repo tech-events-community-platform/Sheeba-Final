@@ -1,88 +1,124 @@
+import React from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 
-// Layouts & Guard
+// Layouts & Guard (kept eager for fast shell rendering)
 import { PublicLayout } from '../layouts/PublicLayout';
 import { AttendeeLayout } from '../layouts/AttendeeLayout';
 import { OrganizerLayout } from '../layouts/OrganizerLayout';
 import { AdminLayout } from '../layouts/AdminLayout';
 import { ScannerLayout } from '../layouts/ScannerLayout';
+import { SponsorLayout } from '../layouts/SponsorLayout';
+import { ExhibitorLayout } from '../layouts/ExhibitorLayout';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
 
+const lazyPage = <
+  T extends Record<K, React.ComponentType<any>>,
+  K extends keyof T
+>(
+  loader: () => Promise<T>,
+  exportName: K
+) => React.lazy(() => loader().then((mod) => ({ default: mod[exportName] })));
+
 // Public Pages
-import { LandingPage } from '../pages/public/LandingPage';
-import { LoginPage } from '../pages/public/LoginPage';
-import { RegisterPage } from '../pages/public/RegisterPage';
-import { PendingApprovalPage } from '../pages/public/PendingApprovalPage';
-import { PublicRegisterPage } from '../pages/public/PublicRegisterPage';
-import { EventRegistrationCheckoutPage } from '../pages/public/EventRegistrationCheckoutPage';
-import { PublicProfilePage } from '../pages/public/PublicProfilePage';
-import { BadgeDetailPage } from '../pages/public/BadgeDetailPage';
-import { VerifyTicketPage } from '../pages/public/VerifyTicketPage';
-import { VerifyOtpPage } from '../pages/public/VerifyOtpPage';
-import { ForgotPasswordPage } from '../pages/public/ForgotPasswordPage';
-import { ChangePasswordPage } from '../pages/shared/ChangePasswordPage';
-import { ContactPage } from '../pages/public/ContactPage';
-import { OrganizerResponsePage } from '../pages/public/OrganizerResponsePage';
+const LandingPage = lazyPage(() => import('../pages/public/LandingPage'), 'LandingPage');
+const LoginPage = lazyPage(() => import('../pages/public/LoginPage'), 'LoginPage');
+const RegisterPage = lazyPage(() => import('../pages/public/RegisterPage'), 'RegisterPage');
+const PendingApprovalPage = lazyPage(() => import('../pages/public/PendingApprovalPage'), 'PendingApprovalPage');
+const PublicRegisterPage = lazyPage(() => import('../pages/public/PublicRegisterPage'), 'PublicRegisterPage');
+const EventRegistrationCheckoutPage = lazyPage(
+  () => import('../pages/public/EventRegistrationCheckoutPage'),
+  'EventRegistrationCheckoutPage'
+);
+const PublicProfilePage = lazyPage(() => import('../pages/public/PublicProfilePage'), 'PublicProfilePage');
+const BadgeDetailPage = lazyPage(() => import('../pages/public/BadgeDetailPage'), 'BadgeDetailPage');
+const VerifyTicketPage = lazyPage(() => import('../pages/public/VerifyTicketPage'), 'VerifyTicketPage');
+const VerifyOtpPage = lazyPage(() => import('../pages/public/VerifyOtpPage'), 'VerifyOtpPage');
+const ForgotPasswordPage = lazyPage(() => import('../pages/public/ForgotPasswordPage'), 'ForgotPasswordPage');
+const ChangePasswordPage = lazyPage(() => import('../pages/shared/ChangePasswordPage'), 'ChangePasswordPage');
+const ContactPage = lazyPage(() => import('../pages/public/ContactPage'), 'ContactPage');
+const OrganizerResponsePage = lazyPage(() => import('../pages/public/OrganizerResponsePage'), 'OrganizerResponsePage');
 
-// Sponsor Pages & Layout
-import { SponsorLayout } from '../layouts/SponsorLayout';
-import { SponsorAuthPage } from '../pages/sponsor/SponsorAuthPage';
-import { SponsorForgotPasswordPage } from '../pages/sponsor/SponsorForgotPasswordPage';
-import { SponsorDashboardPage } from '../pages/sponsor/SponsorDashboardPage';
-import { SponsorExplorePage } from '../pages/sponsor/SponsorExplorePage';
-import { SponsorDealsPage } from '../pages/sponsor/SponsorDealsPage';
-import { SponsorDeliverablesPage } from '../pages/sponsor/SponsorDeliverablesPage';
-import { SponsorApplicationDetailPage } from '../pages/sponsor/SponsorApplicationDetailPage';
-import { SponsorEventsPage } from '../pages/sponsor/SponsorEventsPage';
-import { SponsorReportsPage } from '../pages/sponsor/SponsorReportsPage';
-import { SponsorSettingsPage } from '../pages/sponsor/SponsorSettingsPage';
+// Sponsor Pages
+const SponsorAuthPage = lazyPage(() => import('../pages/sponsor/SponsorAuthPage'), 'SponsorAuthPage');
+const SponsorForgotPasswordPage = lazyPage(
+  () => import('../pages/sponsor/SponsorForgotPasswordPage'),
+  'SponsorForgotPasswordPage'
+);
+const SponsorExplorePage = lazyPage(() => import('../pages/sponsor/SponsorExplorePage'), 'SponsorExplorePage');
+const SponsorDeliverablesPage = lazyPage(
+  () => import('../pages/sponsor/SponsorDeliverablesPage'),
+  'SponsorDeliverablesPage'
+);
+const SponsorApplicationDetailPage = lazyPage(
+  () => import('../pages/sponsor/SponsorApplicationDetailPage'),
+  'SponsorApplicationDetailPage'
+);
+const SponsorEventsPage = lazyPage(() => import('../pages/sponsor/SponsorEventsPage'), 'SponsorEventsPage');
+const SponsorReportsPage = lazyPage(() => import('../pages/sponsor/SponsorReportsPage'), 'SponsorReportsPage');
+const SponsorSettingsPage = lazyPage(() => import('../pages/sponsor/SponsorSettingsPage'), 'SponsorSettingsPage');
 
-// Exhibitor Pages & Layout
-import { ExhibitorLayout } from '../layouts/ExhibitorLayout';
-import { ExhibitorAuthPage } from '../pages/exhibitor/ExhibitorAuthPage';
-import { ExhibitorExplorePage } from '../pages/exhibitor/ExhibitorExplorePage';
-import { ExhibitorBoothsPage } from '../pages/exhibitor/ExhibitorBoothsPage';
-import { ExhibitorSettingsPage } from '../pages/exhibitor/ExhibitorSettingsPage';
+// Exhibitor Pages
+const ExhibitorAuthPage = lazyPage(() => import('../pages/exhibitor/ExhibitorAuthPage'), 'ExhibitorAuthPage');
+const ExhibitorExplorePage = lazyPage(() => import('../pages/exhibitor/ExhibitorExplorePage'), 'ExhibitorExplorePage');
+const ExhibitorBoothsPage = lazyPage(() => import('../pages/exhibitor/ExhibitorBoothsPage'), 'ExhibitorBoothsPage');
+const ExhibitorSettingsPage = lazyPage(() => import('../pages/exhibitor/ExhibitorSettingsPage'), 'ExhibitorSettingsPage');
 
 // Attendee Pages
-import { BadgesPage as AttendeeBadgesPage } from '../pages/attendee/BadgesPage';
-import { AttendeeDashboardPage } from '../pages/attendee/DashboardPage';
-import { RecordPage } from '../pages/attendee/RecordPage';
-import { MyEventsPage } from '../pages/attendee/MyEventsPage';
-import { TicketPage } from '../pages/attendee/TicketPage';
-import { ProfilePage } from '../pages/attendee/ProfilePage';
-import { AttendanceHistoryPage } from '../pages/attendee/AttendanceHistoryPage';
-import { AccountSettingsPage } from '../pages/attendee/AccountSettingsPage';
-import { AttendeeSettingsPage } from '../pages/attendee/AttendeeSettingsPage';
+const AttendeeBadgesPage = lazyPage(() => import('../pages/attendee/BadgesPage'), 'BadgesPage');
+const AttendeeDashboardPage = lazyPage(() => import('../pages/attendee/DashboardPage'), 'AttendeeDashboardPage');
+const RecordPage = lazyPage(() => import('../pages/attendee/RecordPage'), 'RecordPage');
+const MyEventsPage = lazyPage(() => import('../pages/attendee/MyEventsPage'), 'MyEventsPage');
+const TicketPage = lazyPage(() => import('../pages/attendee/TicketPage'), 'TicketPage');
+const ProfilePage = lazyPage(() => import('../pages/attendee/ProfilePage'), 'ProfilePage');
+const AttendanceHistoryPage = lazyPage(() => import('../pages/attendee/AttendanceHistoryPage'), 'AttendanceHistoryPage');
+const AccountSettingsPage = lazyPage(() => import('../pages/attendee/AccountSettingsPage'), 'AccountSettingsPage');
+const AttendeeSettingsPage = lazyPage(() => import('../pages/attendee/AttendeeSettingsPage'), 'AttendeeSettingsPage');
 
-// Organizer Pages (Section 1: 6 Tabs)
-import { OrganizerDashboardPage } from '../pages/organizer/OrganizerDashboardPage';
-import { CreateEventPage } from '../pages/organizer/CreateEventPage';
-import { EventDetailPage } from '../pages/organizer/EventDetailPage';
-import { CheckInPage } from '../pages/organizer/CheckInPage';
-import { BadgesPage as OrganizerBadgesPage } from '../pages/organizer/BadgesPage';
-import { ReportPage } from '../pages/organizer/ReportPage';
-import { EventListPage } from '../pages/organizer/EventListPage';
-import { ApplyToSponsorsPage } from '../pages/organizer/ApplyToSponsorsPage';
-import { OrganizerExhibitorsPage } from '../pages/organizer/OrganizerExhibitorsPage';
-
-import { ScannerPage } from '../pages/organizer/ScannerPage';
-import { ScannerPortalPage } from '../pages/scanner/ScannerPortalPage';
+// Organizer Pages
+const OrganizerDashboardPage = lazyPage(
+  () => import('../pages/organizer/OrganizerDashboardPage'),
+  'OrganizerDashboardPage'
+);
+const CreateEventPage = lazyPage(() => import('../pages/organizer/CreateEventPage'), 'CreateEventPage');
+const EventDetailPage = lazyPage(() => import('../pages/organizer/EventDetailPage'), 'EventDetailPage');
+const CheckInPage = lazyPage(() => import('../pages/organizer/CheckInPage'), 'CheckInPage');
+const OrganizerBadgesPage = lazyPage(() => import('../pages/organizer/BadgesPage'), 'BadgesPage');
+const ReportPage = lazyPage(() => import('../pages/organizer/ReportPage'), 'ReportPage');
+const EventListPage = lazyPage(() => import('../pages/organizer/EventListPage'), 'EventListPage');
+const ApplyToSponsorsPage = lazyPage(() => import('../pages/organizer/ApplyToSponsorsPage'), 'ApplyToSponsorsPage');
+const OrganizerExhibitorsPage = lazyPage(
+  () => import('../pages/organizer/OrganizerExhibitorsPage'),
+  'OrganizerExhibitorsPage'
+);
+const ScannerPage = lazyPage(() => import('../pages/organizer/ScannerPage'), 'ScannerPage');
+const ScannerPortalPage = lazyPage(() => import('../pages/scanner/ScannerPortalPage'), 'ScannerPortalPage');
 
 // Admin Pages
-import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage';
-import { AdminEventsPage } from '../pages/admin/AdminEventsPage';
-import { AdminUsersPage } from '../pages/admin/AdminUsersPage';
-import { AdminModerationPage } from '../pages/admin/AdminModerationPage';
-import { AdminSponsorshipApplicationsPage } from '../pages/admin/AdminSponsorshipApplicationsPage';
+const AdminDashboardPage = lazyPage(() => import('../pages/admin/AdminDashboardPage'), 'AdminDashboardPage');
+const AdminEventsPage = lazyPage(() => import('../pages/admin/AdminEventsPage'), 'AdminEventsPage');
+const AdminUsersPage = lazyPage(() => import('../pages/admin/AdminUsersPage'), 'AdminUsersPage');
+const AdminModerationPage = lazyPage(() => import('../pages/admin/AdminModerationPage'), 'AdminModerationPage');
+const AdminSponsorshipApplicationsPage = lazyPage(
+  () => import('../pages/admin/AdminSponsorshipApplicationsPage'),
+  'AdminSponsorshipApplicationsPage'
+);
+const AdminAuditLogsPage = lazyPage(() => import('../pages/admin/AdminAuditLogsPage'), 'AdminAuditLogsPage');
 
 // Recycle Bin Pages
-import { OrganizerRecycleBinPage } from '../pages/organizer/OrganizerRecycleBinPage';
-import { AttendeeRecycleBinPage } from '../pages/attendee/AttendeeRecycleBinPage';
-import { SponsorRecycleBinPage } from '../pages/sponsor/SponsorRecycleBinPage';
-import { ExhibitorRecycleBinPage } from '../pages/exhibitor/ExhibitorRecycleBinPage';
-import { AdminRecycleBinPage } from '../pages/admin/AdminRecycleBinPage';
-import { AdminAuditLogsPage } from '../pages/admin/AdminAuditLogsPage';
+const OrganizerRecycleBinPage = lazyPage(
+  () => import('../pages/organizer/OrganizerRecycleBinPage'),
+  'OrganizerRecycleBinPage'
+);
+const AttendeeRecycleBinPage = lazyPage(
+  () => import('../pages/attendee/AttendeeRecycleBinPage'),
+  'AttendeeRecycleBinPage'
+);
+const SponsorRecycleBinPage = lazyPage(() => import('../pages/sponsor/SponsorRecycleBinPage'), 'SponsorRecycleBinPage');
+const ExhibitorRecycleBinPage = lazyPage(
+  () => import('../pages/exhibitor/ExhibitorRecycleBinPage'),
+  'ExhibitorRecycleBinPage'
+);
+const AdminRecycleBinPage = lazyPage(() => import('../pages/admin/AdminRecycleBinPage'), 'AdminRecycleBinPage');
 
 export const router = createBrowserRouter([
   // Public Routes (SRS Section 18)
@@ -224,18 +260,23 @@ export const router = createBrowserRouter([
       },
     ],
   },
-  // Exhibitor Routes (/exhibitor)
+  // Exhibitor Routes (/exhibitor: public explore, protected exhibitor workspace routes)
   {
     path: '/exhibitor',
     element: <ExhibitorLayout />,
     children: [
       { index: true, element: <ExhibitorExplorePage /> },
       { path: 'explore', element: <ExhibitorExplorePage /> },
-      { path: 'booths', element: <ExhibitorBoothsPage /> },
-      { path: 'applications', element: <ExhibitorBoothsPage /> },
-      { path: 'recycle-bin', element: <ExhibitorRecycleBinPage /> },
-      { path: 'settings', element: <ExhibitorSettingsPage /> },
-      { path: 'change-password', element: <ChangePasswordPage /> },
+      {
+        element: <ProtectedRoute unauthenticatedRedirect="/exhibitor/auth" />,
+        children: [
+          { path: 'booths', element: <ExhibitorBoothsPage /> },
+          { path: 'applications', element: <ExhibitorBoothsPage /> },
+          { path: 'recycle-bin', element: <ExhibitorRecycleBinPage /> },
+          { path: 'settings', element: <ExhibitorSettingsPage /> },
+          { path: 'change-password', element: <ChangePasswordPage /> },
+        ],
+      },
     ],
   },
   // Dedicated Gate Scanner Portal Routes (/scanner - Specification v2.1)
