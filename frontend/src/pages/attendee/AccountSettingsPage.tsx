@@ -3,6 +3,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import { Button } from '../../components/ui/Button';
+import { ChangePasswordCard } from '../../components/settings/ChangePasswordCard';
 import {
   Trash2,
   AlertTriangle,
@@ -918,32 +919,8 @@ export const AccountSettingsPage: React.FC = () => {
       </div>
 
       {/* Password & Security Section */}
-      <div className="pt-6 border-t border-[#E8DDD7] space-y-4 max-w-3xl">
-        <div>
-          <h2 className="font-serif font-bold text-base text-[#2D1F23] flex items-center gap-2">
-            <Lock className="w-4 h-4 text-[#63474D]" />
-            Password & Security
-          </h2>
-          <p className="text-xs text-[#756366] mt-0.5">
-            Manage your account credentials and login security.
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-[#FAF7F5] rounded-2xl border border-[#E8DDD7]">
-          <div className="space-y-0.5">
-            <span className="text-xs font-bold text-[#2D1F23] block">Account Password</span>
-            <span className="text-[11px] text-[#756366] block">
-              Change your password anytime to keep your Sheeba credentials secure.
-            </span>
-          </div>
-          <Link
-            to={getChangePasswordPath()}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#63474D] text-white rounded-xl text-xs font-bold hover:bg-[#52393F] transition-all cursor-pointer shadow-xs hover:shadow-sm shrink-0"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>Change Password</span>
-          </Link>
-        </div>
+      <div className="pt-6 border-t border-[#E8DDD7] max-w-3xl">
+        <ChangePasswordCard />
       </div>
 
       {/* 3. Danger Zone as a Dropdown (Logout and Do an account deletion) */}

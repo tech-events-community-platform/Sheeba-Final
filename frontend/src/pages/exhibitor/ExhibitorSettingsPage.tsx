@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import { Button } from '../../components/ui/Button';
+import { ChangePasswordCard } from '../../components/settings/ChangePasswordCard';
 import {
   Building2,
   Mail,
@@ -361,7 +362,10 @@ export const ExhibitorSettingsPage: React.FC = () => {
           </Button>
         </div>
       </form>
-    
+
+      {/* Password & Security */}
+      <ChangePasswordCard />
+
       {/* Account Roles & Workspace Switcher */}
       <div className="bg-white border border-[#E8DDD7] rounded-3xl p-6 sm:p-8 shadow-2xs space-y-5">
         <div>

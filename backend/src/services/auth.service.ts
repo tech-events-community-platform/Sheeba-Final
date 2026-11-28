@@ -1934,11 +1934,19 @@ export class AuthService {
 
     const user = userRes.rows[0];
 
-    const isMatch = await bcrypt.compare(currentPassword, user.password_hash);
-    if (!isMatch) {
-      const err: any = new Error('Current password is incorrect.');
-      err.statusCode = 400;
-      throw err;
+    if (user.password_hash) {
+      if (!currentPassword) {
+        const err: any = new Error('Current password is required.');
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const isMatch = await bcrypt.compare(currentPassword, user.password_hash);
+      if (!isMatch) {
+        const err: any = new Error('Current password is incorrect.');
+        err.statusCode = 400;
+        throw err;
+      }
     }
 
     const salt = await bcrypt.genSalt(10);

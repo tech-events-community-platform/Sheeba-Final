@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import { SponsorPreferences } from '../../types/matching';
+import { ChangePasswordCard } from '../../components/settings/ChangePasswordCard';
 import {
   Building2,
   Sparkles,
@@ -784,6 +785,9 @@ export const SponsorSettingsPage: React.FC = () => {
           </button>
         </div>
       </form>
+
+      {/* Password & Security */}
+      <ChangePasswordCard />
     </div>
   );
 };

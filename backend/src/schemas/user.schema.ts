@@ -119,7 +119,7 @@ export type ExportUserDataQueryInput = z.infer<typeof exportUserDataQuerySchema>
  */
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, { message: 'Current password is required.' }),
+    currentPassword: z.string().optional().default(''),
     newPassword: z.string().min(6, { message: 'New password must be at least 6 characters long.' }),
     confirmPassword: z.string().min(1, { message: 'Password confirmation is required.' }),
   })

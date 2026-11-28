@@ -27,9 +27,11 @@ export const ChangePasswordPage: React.FC = () => {
       case 'ORGANIZER':
         return '/organizer/settings';
       case 'ADMIN':
-        return '/admin/profile';
+        return '/admin/settings';
       case 'SPONSOR':
         return '/sponsor/settings';
+      case 'EXHIBITOR':
+        return '/exhibitor/settings';
       case 'ATTENDEE':
       default:
         return '/app/settings';
