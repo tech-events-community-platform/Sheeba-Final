@@ -51,6 +51,31 @@ const renderInlineMarkdown = (line: string) => {
 const getTotalOrganizationsCount = (reportData?: SponsorReportData | null) =>
   reportData?.totalOrganizationsCount ?? reportData?.topOrganizations?.length ?? 0;
 
+const getTotalBadgeRecords = (reportData?: SponsorReportData | null) => {
+  if (!reportData) return 0;
+  if (typeof reportData.totalBadgeRecords === 'number') return reportData.totalBadgeRecords;
+  const bd = reportData.badgeDistribution;
+  return (bd?.attended || 0) + (bd?.participant || 0) + (bd?.winner || 0) + (bd?.speaker || 0);
+};
+
+const getUniqueBadgeHolders = (reportData?: SponsorReportData | null) => {
+  if (!reportData) return 0;
+  if (typeof reportData.uniqueBadgeHolders === 'number') return reportData.uniqueBadgeHolders;
+  return Math.min(reportData.totalAttended || 0, getTotalBadgeRecords(reportData));
+};
+
+const normalizeStandardSectionTitles = (items: IReportSectionItem[]): IReportSectionItem[] =>
+  items.map((item) => {
+    const key = item.key || item.id;
+    if (key === 'sec-voice') {
+      return { ...item, title: 'Participant Experience & Feedback' };
+    }
+    if (key === 'sec-ai-analysis') {
+      return { ...item, title: 'Audience Insights & Analysis' };
+    }
+    return item;
+  });
+
 const getEffectiveNarrativeSource = (
   reportData?: SponsorReportData | null
 ): 'ai' | 'deterministic' | 'organizer_edited' => {
@@ -154,8 +179,8 @@ const DEFAULT_STANDARD_SECTIONS: IReportSectionItem[] = [
   { id: 'sec-interests', key: 'sec-interests', title: 'Areas of Interest', type: 'standard' },
   { id: 'sec-motivations', key: 'sec-motivations', title: 'Attendee Motivation', type: 'standard' },
   { id: 'sec-engagement', key: 'sec-engagement', title: 'Engagement & Participation', type: 'standard' },
-  { id: 'sec-voice', key: 'sec-voice', title: 'Attendee Voice', type: 'standard' },
-  { id: 'sec-ai-analysis', key: 'sec-ai-analysis', title: 'AI-Generated Audience Analysis', type: 'standard' },
+  { id: 'sec-voice', key: 'sec-voice', title: 'Participant Experience & Feedback', type: 'standard' },
+  { id: 'sec-ai-analysis', key: 'sec-ai-analysis', title: 'Audience Insights & Analysis', type: 'standard' },
   { id: 'sec-findings', key: 'sec-findings', title: 'Key Empirical Findings', type: 'standard' },
   { id: 'sec-recommendations', key: 'sec-recommendations', title: 'Opportunities & Recommendations', type: 'standard' },
   { id: 'sec-partner-impact', key: 'sec-partner-impact', title: 'Sponsor & Partner Impact', type: 'standard' },
@@ -313,7 +338,7 @@ const INITIAL_DEMO_REPORT: SponsorReportData = {
     motivationNarrative: "Participants reported several motivations for attending the event. Learning new technical skills was one of the strongest motivations, followed by networking, career exploration, and exposure to new technologies.\n\nThis combination of motivations suggests that attendees were seeking both knowledge and opportunities for professional connection. The event therefore served not only as a learning activity but also as a community-building opportunity.",
     engagementNarrative: "Attendance data provides evidence that participants arrived at the event, while participation data provides additional context regarding how they engaged with the program.\n\nOf the 187 verified attendees, 122 received verified participant badges, while 6 individuals contributed as speakers and 12 were recognized as competition winners. These distinctions provide a more detailed picture of participation than attendance alone.",
     partnerImpactSummary: "The event provided partners with direct access to a diverse technology-focused audience comprising students, developers, founders, and professionals from 6+ organizations. The event generated 250 registrations and 187 verified attendees, providing measurable evidence of community reach.\n\nParticipant interests indicate particularly strong demand around practical skills and emerging technologies. This audience profile creates potential value for partners seeking to support technical education, career development, innovation, and technology community building.",
-    strategicConclusion: "The AI & Future of Work Summit 2026 concluded having successfully demonstrated strong community traction, audited execution fidelity, and sustained demand for technical learning across Ethiopia's technology ecosystem. With 187 verified participants checked in via Sheeba's cryptographic QR protocol out of 250 registered candidates, the initiative achieved an authentic 74.8% conversion rate.\n\nThe empirical findings in this report confirm that participant interest is concentrated around practical technical implementation, emerging technologies (Machine Learning & Applied AI, Backend & Distributed Systems), and inter-institutional collaboration across academia and industry. The presence of 6+ represented organizations highlights the event's function as a convening ground for talent discovery and community alignment.\n\nFor corporate sponsors, academic partners, and community leaders, the verifiable proof-of-performance generated by this event provides conclusive justification for expanded investment, recurring editions, and long-term talent cultivation initiatives. The data demonstrates not merely passive interest, but active, committed participation by the ecosystem's most ambitious emerging practitioners.",
+    strategicConclusion: "The AI & Future of Work Summit 2026 concluded having successfully demonstrated strong community traction, audited execution fidelity, and sustained demand for technical learning across Ethiopia's technology ecosystem. With 187 verified participants checked in via Sheeba's QR-based check-in protocol out of 250 registered candidates, the initiative achieved an authentic 74.8% conversion rate.\n\nThe empirical findings in this report confirm that participant interest is concentrated around practical technical implementation, emerging technologies (Machine Learning & Applied AI, Backend & Distributed Systems), and inter-institutional collaboration across academia and industry. The presence of 6+ represented organizations highlights the event's function as a convening ground for talent discovery and community alignment.\n\nFor corporate sponsors, academic partners, and community leaders, the verifiable proof-of-performance generated by this event provides conclusive justification for expanded investment, recurring editions, and long-term talent cultivation initiatives. The data demonstrates not merely passive interest, but active, committed participation by the ecosystem's most ambitious emerging practitioners.",
     communityFindings: "Responses collected during registration indicate that participants are actively working on projects across educational tools, financial automation, web platforms, and community initiatives. Several participants emphasized an ambition to build practical digital solutions addressing local community and business challenges.",
     attendeeVoice: [
       { quote: "I wanted to meet people working in the industry and learn how to build practical real-world skills.", theme: "Career & Technical Growth", explanation: "Highlights strong desire for actionable industry entry points." },
@@ -403,7 +428,7 @@ export const ReportPage: React.FC = () => {
   useEffect(() => {
     if (report) {
       if (report.customSections && Array.isArray(report.customSections) && report.customSections.length > 0) {
-        setSections(report.customSections);
+        setSections(normalizeStandardSectionTitles(report.customSections));
       } else {
         setSections(DEFAULT_STANDARD_SECTIONS);
       }
@@ -1008,7 +1033,9 @@ export const ReportPage: React.FC = () => {
                   <span className="w-2 h-2 rounded-full bg-[#FFA686] mt-1.5 shrink-0" />
                   <div>
                     <strong className="text-[#2D1F23] block">Verifiable Credentials Awarded:</strong>
-                    <span>Issued <strong>{(report.badgeDistribution?.attended || 0) + (report.badgeDistribution?.participant || 0) + (report.badgeDistribution?.winner || 0) + (report.badgeDistribution?.speaker || 0)}</strong> cryptographic badges recognizing verified attendance and active contributions.</span>
+                    <span>
+                      Issued <strong>{getTotalBadgeRecords(report)}</strong> badge record(s) to <strong>{getUniqueBadgeHolders(report)}</strong> unique verified attendee(s) (an attendee may hold more than one badge type).
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1111,12 +1138,12 @@ export const ReportPage: React.FC = () => {
                   <div className="flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2">
                       <span className="w-5 h-5 rounded-full bg-[#2A7B5F] text-white flex items-center justify-center text-[10px] font-bold">3</span>
-                      <span className="font-bold text-gray-800">Verified Credentialed Participants & Speakers</span>
+                      <span className="font-bold text-gray-800">Unique Attendees With Badges (Total Records: {getTotalBadgeRecords(report)})</span>
                     </div>
                     <span className="font-mono font-bold text-purple-900">
-                      {(report.badgeDistribution?.participant || 0) + (report.badgeDistribution?.speaker || 0) + (report.badgeDistribution?.winner || 0)} Badged (
+                      {getUniqueBadgeHolders(report)} Unique Holder(s) (
                       {report.totalAttended > 0
-                        ? Math.round((((report.badgeDistribution?.participant || 0) + (report.badgeDistribution?.speaker || 0) + (report.badgeDistribution?.winner || 0)) / report.totalAttended) * 100)
+                        ? Math.min(Math.round((getUniqueBadgeHolders(report) / report.totalAttended) * 100), 100)
                         : 0}
                       % of attendees)
                     </span>
@@ -1127,7 +1154,7 @@ export const ReportPage: React.FC = () => {
                       style={{
                         width: `${Math.max(
                           report.totalRegistered > 0
-                            ? (((report.badgeDistribution?.participant || 0) + (report.badgeDistribution?.speaker || 0) + (report.badgeDistribution?.winner || 0)) / report.totalRegistered) * 100
+                            ? (getUniqueBadgeHolders(report) / report.totalRegistered) * 100
                             : 0,
                           12
                         )}%`,
@@ -1145,16 +1172,16 @@ export const ReportPage: React.FC = () => {
                   </svg>
                 </div>
 
-                {/* Stage 4: Cryptographic Settlement */}
+                {/* Stage 4: Check-in Timestamp Verification */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2">
                       <span className="w-5 h-5 rounded-full bg-emerald-700 text-white flex items-center justify-center text-[10px] font-bold">4</span>
-                      <span className="font-bold text-gray-800">Sheeba Proof-of-Performance Ledger Seal</span>
+                      <span className="font-bold text-gray-800">Recorded Check-in & Badge Audit Log</span>
                     </div>
                     <span className="font-mono font-bold text-emerald-800 flex items-center gap-1">
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                      100% Immutable Verification
+                      QR-Based Attendance Verification
                     </span>
                   </div>
                   <div className="w-full bg-gray-200/70 rounded-xl h-6 overflow-hidden p-0.5 shadow-inner">
@@ -1162,7 +1189,7 @@ export const ReportPage: React.FC = () => {
                       className="bg-gradient-to-r from-emerald-600 to-teal-700 h-full rounded-lg transition-all duration-700 flex items-center justify-end pr-2.5"
                       style={{ width: '100%' }}
                     >
-                      <span className="text-[10px] font-bold text-white tracking-wider">CRYPTOGRAPHIC TRUTH</span>
+                      <span className="text-[10px] font-bold text-white tracking-wider">TIMESTAMPED CHECK-IN</span>
                     </div>
                   </div>
                 </div>
@@ -1179,9 +1206,9 @@ export const ReportPage: React.FC = () => {
                   <p className="font-mono text-sm font-black text-gray-700">{(100 - report.attendanceRate).toFixed(1)}%</p>
                 </div>
                 <div className="p-2.5 rounded-xl bg-white border border-gray-200">
-                  <span className="text-[9px] uppercase font-bold text-gray-500 block">Badged Engagement</span>
+                  <span className="text-[9px] uppercase font-bold text-gray-500 block">Unique Badge Holders / Records</span>
                   <p className="font-mono text-sm font-black text-purple-900">
-                    {(report.badgeDistribution?.attended || 0) + (report.badgeDistribution?.participant || 0) + (report.badgeDistribution?.winner || 0) + (report.badgeDistribution?.speaker || 0)}
+                    {getUniqueBadgeHolders(report)} / {getTotalBadgeRecords(report)}
                   </p>
                 </div>
                 <div className="p-2.5 rounded-xl bg-white border border-gray-200">
@@ -1299,9 +1326,14 @@ export const ReportPage: React.FC = () => {
                     { date: 'Sep 03', count: 56 },
                     { date: 'Sep 05', count: 30 },
                   ]
-                : (report.totalRegistered && report.totalRegistered > 0)
-                ? [{ date: report.eventDate || 'Launch', count: report.totalRegistered }]
                 : [];
+
+              const postRegData = (report.postEventRegistrationsOverTime || []).map((d) => ({
+                date: d?.date || 'Date',
+                count: Number(d?.count) || 0,
+              }));
+              const preEventTotal = report.registrationWindowStats?.preEventCount ?? rawRegData.reduce((acc, d) => acc + (Number(d?.count) || 0), 0);
+              const postEventTotal = report.registrationWindowStats?.postEventCount ?? postRegData.reduce((acc, d) => acc + d.count, 0);
 
               const regData = rawRegData.map((d) => ({
                 date: d?.date || 'Date',
@@ -1386,17 +1418,23 @@ export const ReportPage: React.FC = () => {
                   )}
 
                   {/* Summary Metric Pills */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-center text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1 text-center text-xs">
                     <div className="p-2.5 rounded-xl bg-white border border-gray-200">
-                      <span className="text-[10px] font-bold text-gray-500 uppercase block">Total Pre-Registrations</span>
-                      <strong className="text-[#2D1F23] font-mono text-sm">{report.totalRegistered} Candidates</strong>
+                      <span className="text-[10px] font-bold text-gray-500 uppercase block">Pre/On-Event Registrations</span>
+                      <strong className="text-[#2D1F23] font-mono text-sm">{preEventTotal} Candidates</strong>
                     </div>
                     <div className="p-2.5 rounded-xl bg-white border border-gray-200">
                       <span className="text-[10px] font-bold text-gray-500 uppercase block">Late Surge Velocity</span>
                       <strong className="text-emerald-800 font-mono text-sm">
-                        {regData.length > 0 && report.totalRegistered > 0
-                          ? `${Math.round((regData.slice(-2).reduce((sum, d) => sum + (d?.count || 0), 0) / report.totalRegistered) * 100)}% final 72 hrs`
-                          : '0% final 72 hrs'}
+                        {regData.length > 0 && preEventTotal > 0
+                          ? `${Math.round((regData.slice(-2).reduce((sum, d) => sum + (d?.count || 0), 0) / preEventTotal) * 100)}% final window`
+                          : '0% final window'}
+                      </strong>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200">
+                      <span className="text-[10px] font-bold text-gray-500 uppercase block">Post-Event Registrations</span>
+                      <strong className={`font-mono text-sm ${postEventTotal > 0 ? 'text-amber-700' : 'text-gray-700'}`}>
+                        {postEventTotal} Recorded
                       </strong>
                     </div>
                     <div className="p-2.5 rounded-xl bg-white border border-gray-200">
@@ -1404,6 +1442,12 @@ export const ReportPage: React.FC = () => {
                       <strong className="text-[#63474D]">Sheeba Public Portal</strong>
                     </div>
                   </div>
+                  {postEventTotal > 0 && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                      <strong>Separated Post-Event Registrations ({postEventTotal}):</strong>{' '}
+                      {postRegData.map((d) => `${d.date} (+${d.count})`).join(', ') || 'Recorded after event day cutoff'}. These entries are timestamped after {report.eventDate} and are excluded from pre-event acquisition momentum above.
+                    </div>
+                  )}
                 </div>
               );
             })()}
@@ -1514,16 +1558,23 @@ export const ReportPage: React.FC = () => {
 
             {/* Primary Roles Visual Distribution */}
             <div className="p-5 rounded-2xl border border-gray-200 bg-white space-y-3">
-              <h4 className="font-serif font-bold text-xs uppercase tracking-wider text-gray-600">
-                Primary Participant Profile Breakdown
-              </h4>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h4 className="font-serif font-bold text-xs uppercase tracking-wider text-gray-600">
+                  {report.roleResponseStats?.questionLabel || 'Primary Participant Profile Breakdown'}
+                </h4>
+                {report.roleResponseStats && (
+                  <span className="text-[11px] font-medium text-gray-600 bg-[#FAF7F5] px-2.5 py-0.5 rounded-full border border-[#E8DDD7]">
+                    Based on <strong>{report.roleResponseStats.validResponses}</strong> valid responses out of <strong>{report.roleResponseStats.totalRegistrations}</strong> registrations ({report.roleResponseStats.unanswered} unanswered)
+                  </span>
+                )}
+              </div>
               {report.rolesBreakdown && report.rolesBreakdown.length > 0 ? (
                 <div className="space-y-3">
                   {report.rolesBreakdown.map((r, idx) => (
                     <div key={idx} className="space-y-1">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-medium text-gray-800">{r.role}</span>
-                        <span className="font-bold text-[#2D1F23]">{r.percentage}% ({r.count ?? 0} attendees)</span>
+                        <span className="font-bold text-[#2D1F23]">{r.percentage}% ({r.count ?? 0} registrants)</span>
                       </div>
                       <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
                         <div
@@ -1670,7 +1721,9 @@ export const ReportPage: React.FC = () => {
                         Industry & Technology Domain Distribution
                       </h4>
                       <p className="text-[11px] text-gray-500 mt-0.5">
-                        Relative selection frequency indicated across registered participants
+                        {report.interestResponseStats
+                          ? `Relative selection frequency across ${report.interestResponseStats.validResponses} valid responses out of ${report.interestResponseStats.totalRegistrations} registrations (${report.interestResponseStats.unanswered} unanswered)`
+                          : 'Relative selection frequency indicated across registered participants'}
                       </p>
                     </div>
                     <span className="text-[10px] font-bold text-[#63474D] bg-white px-2.5 py-1 rounded-full border border-gray-200 self-start sm:self-auto">
@@ -1755,16 +1808,23 @@ export const ReportPage: React.FC = () => {
 
             {/* Motivation Bars */}
             <div className="p-5 rounded-2xl border border-gray-200 bg-white space-y-3">
-              <h3 className="font-serif font-bold text-xs uppercase tracking-wider text-gray-600">
-                Reported Motivation Breakdown
-              </h3>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="font-serif font-bold text-xs uppercase tracking-wider text-gray-600">
+                  Reported Motivation Breakdown
+                </h3>
+                {report.goalResponseStats && (
+                  <span className="text-[11px] font-medium text-gray-600 bg-[#FAF7F5] px-2.5 py-0.5 rounded-full border border-[#E8DDD7]">
+                    Based on <strong>{report.goalResponseStats.validResponses}</strong> valid responses out of <strong>{report.goalResponseStats.totalRegistrations}</strong> registrations ({report.goalResponseStats.unanswered} unanswered)
+                  </span>
+                )}
+              </div>
               {report.goalsBreakdown && report.goalsBreakdown.length > 0 ? (
                 <div className="space-y-2.5">
                   {report.goalsBreakdown.map((g, idx) => (
                     <div key={idx} className="space-y-1">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-medium text-gray-800">{g.goal}</span>
-                        <span className="font-bold text-[#2D1F23]">{g.percentage}% ({g.count ?? 0} attendees)</span>
+                        <span className="font-bold text-[#2D1F23]">{g.percentage}% ({g.count ?? 0} registrants)</span>
                       </div>
                       <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
                         <div
@@ -1801,11 +1861,20 @@ export const ReportPage: React.FC = () => {
             <div className="text-xs sm:text-sm text-gray-800 leading-relaxed whitespace-pre-line">
               {report.aiNarrative?.engagementNarrative || (
                 <p>
-                  Attendance data provides evidence that participants arrived at the event, while participation data provides additional context regarding how they engaged with the program.
+                  Attendance data provides evidence that participants arrived at the event, while participation badges show role-based credentials issued across verified attendees.
                   <br /><br />
-                  Of the {report.totalAttended} verified attendees, {report.badgeDistribution?.participant ?? 0} received verified participant badges, while {report.badgeDistribution?.speaker || 0} individuals contributed as speakers and {report.badgeDistribution?.winner || 0} were recognized as competition winners. These distinctions provide a more detailed picture of participation than attendance alone.
+                  Of the {report.totalAttended} verified attendee(s), {getUniqueBadgeHolders(report)} unique attendee(s) hold at least one credential across {getTotalBadgeRecords(report)} total badge record(s) ({report.badgeDistribution?.attended ?? 0} Attended, {report.badgeDistribution?.participant ?? 0} Participant, {report.badgeDistribution?.speaker ?? 0} Speaker, and {report.badgeDistribution?.winner ?? 0} Winner). Because an attendee can earn multiple badge types, badge record totals represent cumulative award rows rather than distinct people.
                 </p>
               )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-[#FAF7F5] border border-[#E8DDD7] text-xs">
+              <span className="text-gray-700">
+                <strong>{getUniqueBadgeHolders(report)}</strong> unique badged attendee(s) out of <strong>{report.totalAttended}</strong> verified attendees
+              </span>
+              <span className="font-mono font-bold text-[#63474D]">
+                {getTotalBadgeRecords(report)} total badge award record(s)
+              </span>
             </div>
 
             {/* Credential Distribution Grid */}
@@ -1836,7 +1905,7 @@ export const ReportPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-[#63474D]"></span>
                 <h2 className="font-serif text-xl sm:text-2xl font-black text-[#2D1F23]">
-                  {sectionNumber}. Attendee Voice
+                  {sectionNumber}. Participant Experience & Feedback
                 </h2>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -1848,7 +1917,7 @@ export const ReportPage: React.FC = () => {
               {report.aiNarrative?.attendeeVoice && report.aiNarrative.attendeeVoice.length > 0 ? (
                 <>
                   <p className="text-xs text-gray-600">
-                    Selected reflections and motivations shared by attendees during registration and session participation:
+                    Selected reflections and feedback shared verbatim by registrants in registration responses:
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1873,7 +1942,7 @@ export const ReportPage: React.FC = () => {
                 </>
               ) : (
                 <p className="text-xs text-gray-500 italic">
-                  Selected reflections and motivations shared by attendees will appear once attendee voice entries are available.
+                  Participant experience and feedback entries will appear once custom registration responses or qualitative feedback are recorded.
                 </p>
               )}
             </section>
@@ -1889,7 +1958,7 @@ export const ReportPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-[#63474D]"></span>
                 <h2 className="font-serif text-xl sm:text-2xl font-black text-[#2D1F23]">
-                  {sectionNumber}. AI-Generated Audience Analysis
+                  {sectionNumber}. Audience Insights & Analysis
                 </h2>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -2183,13 +2252,13 @@ export const ReportPage: React.FC = () => {
 
                 <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/50 space-y-1 text-center">
                   <span className="text-[9px] uppercase font-bold text-amber-700 block tracking-wider">
-                    Credentials Issued
+                    Badge Records Issued
                   </span>
                   <p className="font-serif text-2xl font-black text-amber-900">
-                    {(report.badgeDistribution?.attended || 0) + (report.badgeDistribution?.participant || 0) + (report.badgeDistribution?.winner || 0) + (report.badgeDistribution?.speaker || 0)}
+                    {getTotalBadgeRecords(report)}
                   </p>
                   <span className="text-[10px] text-amber-700 block">
-                    Verifiable Sheeba Badges
+                    {getUniqueBadgeHolders(report)} unique badge holder(s)
                   </span>
                 </div>
               </div>
@@ -2293,10 +2362,10 @@ export const ReportPage: React.FC = () => {
             <div className="p-6 rounded-2xl bg-[#FAF7F5] border border-[#E8DDD7] flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="space-y-1 text-center sm:text-left">
                 <h3 className="font-serif font-bold text-sm text-[#2D1F23]">
-                  Full Cryptographic Attendee Ledger
+                  Full Verified Attendee Register
                 </h3>
                 <p className="text-xs text-gray-600">
-                  Complete attendee roster with timestamped QR check-ins, startup affiliations, and verified credentials.
+                  Complete attendee roster with recorded QR check-in timestamps, startup affiliations, and awarded credentials.
                 </p>
               </div>
               <Button
@@ -2316,10 +2385,10 @@ export const ReportPage: React.FC = () => {
                 <ShieldCheck className="w-8 h-8 text-emerald-700 shrink-0" />
                 <div className="space-y-0.5">
                   <p className="text-xs font-bold text-emerald-950">
-                    Official Sheeba Proof-of-Performance Certification
+                    Official Sheeba Event Verification Summary
                   </p>
                   <p className="text-[10px] text-emerald-800">
-                    Attendance figures in this report are calculated from registration and QR check-in records stored cryptographically by Sheeba. Demographic insights are derived from verified responses provided by attendees during registration.
+                    Attendance figures in this report are calculated from registration records and QR-based check-in timestamps recorded on Sheeba. Demographic insights are derived from registration responses submitted by participants.
                   </p>
                 </div>
               </div>
@@ -2332,7 +2401,7 @@ export const ReportPage: React.FC = () => {
             </div>
 
             <div className="border-t border-gray-200 pt-4 flex items-center justify-between text-[10px] text-gray-400 font-mono">
-              <span>Sheeba Official Event Impact Report · Cryptographic Truth Layer</span>
+              <span>Sheeba Official Event Impact Report · QR Check-in & Timestamp Verification</span>
               <span>End of Document</span>
             </div>
           </section>
@@ -2529,6 +2598,24 @@ export const ReportPage: React.FC = () => {
         </div>
       )}
 
+      {report.consistencyValidation && !report.consistencyValidation.isValid && (
+        <div className="print:hidden bg-rose-50 border border-rose-300 rounded-2xl p-4 sm:p-5 space-y-2 shadow-xs">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+            <div className="space-y-1 flex-1">
+              <h3 className="font-serif font-bold text-sm text-rose-950">
+                Report Consistency Check Flagged Mismatches
+              </h3>
+              <ul className="list-disc pl-4 text-xs text-rose-900 space-y-0.5">
+                {report.consistencyValidation.warnings.map((w, idx) => (
+                  <li key={idx}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div ref={reportContainerRef} className="space-y-12 print:space-y-8 text-[#2D1F23]">
           {/* ========================================================================= */}
           {/* COVER & HEADER SECTION                                                    */}
@@ -2581,14 +2668,13 @@ export const ReportPage: React.FC = () => {
               </div>
 
               <div className="p-4 rounded-2xl border border-purple-200 bg-purple-50/50 space-y-1">
-                <span className="text-[10px] uppercase font-bold text-purple-800 block">Badges Awarded</span>
+                <span className="text-[10px] uppercase font-bold text-purple-800 block">Badge Records Awarded</span>
                 <p className="font-serif text-3xl font-black text-purple-900">
-                  {(report.badgeDistribution?.attended || 0) +
-                    (report.badgeDistribution?.participant || 0) +
-                    (report.badgeDistribution?.winner || 0) +
-                    (report.badgeDistribution?.speaker || 0)}
+                  {getTotalBadgeRecords(report)}
                 </p>
-                <p className="text-[10px] text-purple-700 font-medium">Verifiable door credentials</p>
+                <p className="text-[10px] text-purple-700 font-medium">
+                  Across {getUniqueBadgeHolders(report)} unique holder(s)
+                </p>
               </div>
             </div>
           </div>

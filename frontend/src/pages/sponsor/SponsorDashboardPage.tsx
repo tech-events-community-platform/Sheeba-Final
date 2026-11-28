@@ -104,7 +104,7 @@ export const SponsorDashboardPage: React.FC = () => {
             value: '0',
             subtitle: 'Winner & speaker honors',
             icon: Award,
-            change: 'Tamper-proof proof',
+            change: 'QR-verified attendance',
           },
           {
             title: 'Brand Impressions',

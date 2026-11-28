@@ -61,6 +61,7 @@ export interface AINarrativeReport {
 export interface ReportMetricsForAI {
   totalRegistered: number;
   totalAttended: number;
+  totalCheckInRecords?: number;
   attendanceRate: number;
   badgeDistribution?: {
     attended: number;
@@ -68,11 +69,25 @@ export interface ReportMetricsForAI {
     winner: number;
     speaker: number;
   };
+  uniqueBadgeHolders?: number;
+  totalBadgeRecords?: number;
+  registrationWindowStats?: {
+    preEventCount: number;
+    postEventCount: number;
+    totalCount: number;
+    cutoffIso: string;
+  };
   rolesBreakdown?: Array<{
     role: string;
     count: number;
     percentage: number;
   }>;
+  roleResponseStats?: {
+    validResponses: number;
+    unanswered: number;
+    totalRegistrations: number;
+    questionLabel?: string;
+  };
   topOrganizations?: Array<{
     name: string;
     count: number;
@@ -83,7 +98,17 @@ export interface ReportMetricsForAI {
     count: number;
     percentage: number;
   }>;
+  goalResponseStats?: {
+    validResponses: number;
+    unanswered: number;
+    totalRegistrations: number;
+  };
   sampleInterests?: string[];
+  interestResponseStats?: {
+    validResponses: number;
+    unanswered: number;
+    totalRegistrations: number;
+  };
   hourlyCheckIns?: Array<{
     hour: string;
     count: number;
@@ -243,25 +268,74 @@ export class GeminiService {
       return false;
     };
 
+    // 3. Raw integer consistency guard: prevent AI from drifting +/- 1 on registrations/attendees or confusing badge totals with unique attendees
+    const badgeTotal =
+      metrics.totalBadgeRecords ??
+      ((metrics.badgeDistribution?.attended || 0) +
+        (metrics.badgeDistribution?.participant || 0) +
+        (metrics.badgeDistribution?.winner || 0) +
+        (metrics.badgeDistribution?.speaker || 0));
+
+    const allowedRegCounts = new Set<number>([
+      metrics.totalRegistered,
+      metrics.registrationWindowStats?.preEventCount ?? metrics.totalRegistered,
+      metrics.roleResponseStats?.validResponses ?? metrics.totalRegistered,
+      metrics.goalResponseStats?.validResponses ?? metrics.totalRegistered,
+      metrics.interestResponseStats?.validResponses ?? metrics.totalRegistered,
+    ]);
+
+    const allowedAttCounts = new Set<number>([
+      metrics.totalAttended,
+      metrics.uniqueBadgeHolders ?? metrics.totalAttended,
+      metrics.totalCheckInRecords ?? metrics.totalAttended,
+    ]);
+
+    const regCountRegex = /\b(\d+)\s+(?:registered\s+participant\(s\)|registered\s+participants|registered\s+candidates|registrations?|registrants?)\b/gi;
+    const attCountRegex = /\b(\d+)\s+(?:verified\s+(?:in-person\s+)?attendee\(s\)|verified\s+(?:in-person\s+)?attendees?|checked-in\s+attendees?|verified\s+participants?|unique\s+badge\s+holders?|unique\s+attendees?)\b/gi;
+
+    const hasConflictingNumbers = (text?: string): boolean => {
+      if (!text) return false;
+      if (hasUnverifiedPercentage(text)) return true;
+
+      let m: RegExpExecArray | null;
+      regCountRegex.lastIndex = 0;
+      while ((m = regCountRegex.exec(text)) !== null) {
+        const num = parseInt(m[1], 10);
+        if (!isNaN(num) && !allowedRegCounts.has(num)) {
+          return true;
+        }
+      }
+
+      attCountRegex.lastIndex = 0;
+      while ((m = attCountRegex.exec(text)) !== null) {
+        const num = parseInt(m[1], 10);
+        if (!isNaN(num) && (!allowedAttCounts.has(num) || (badgeTotal > metrics.totalAttended && num === badgeTotal))) {
+          return true;
+        }
+      }
+
+      return false;
+    };
+
     const pickGroundedText = (aiText: string | undefined, fallbackText: string, hasData: boolean): string => {
       if (!hasData) return fallbackText;
       const trimmed = (aiText || '').trim();
-      if (!trimmed || hasUnverifiedPercentage(trimmed)) return fallbackText;
+      if (!trimmed || hasConflictingNumbers(trimmed)) return fallbackText;
       return trimmed;
     };
 
     const executiveSummary =
-      candidate.executiveSummary?.trim() && !hasUnverifiedPercentage(candidate.executiveSummary)
+      candidate.executiveSummary?.trim() && !hasConflictingNumbers(candidate.executiveSummary)
         ? candidate.executiveSummary.trim()
         : fallback.executiveSummary;
 
     const strategicConclusion =
-      candidate.strategicConclusion?.trim() && !hasUnverifiedPercentage(candidate.strategicConclusion)
+      candidate.strategicConclusion?.trim() && !hasConflictingNumbers(candidate.strategicConclusion)
         ? candidate.strategicConclusion.trim()
         : fallback.strategicConclusion || '';
 
     const deliveryNarrative =
-      candidate.deliveryNarrative?.trim() && !hasUnverifiedPercentage(candidate.deliveryNarrative)
+      candidate.deliveryNarrative?.trim() && !hasConflictingNumbers(candidate.deliveryNarrative)
         ? candidate.deliveryNarrative.trim()
         : fallback.deliveryNarrative || '';
 
@@ -275,7 +349,7 @@ export class GeminiService {
       Array.isArray(candidate.keyFindings) &&
       candidate.keyFindings.length > 0 &&
       candidate.keyFindings.every(
-        (f) => f?.title && f?.evidence && !hasUnverifiedPercentage(f.evidence)
+        (f) => f?.title && f?.evidence && !hasConflictingNumbers(f.evidence)
       )
         ? candidate.keyFindings
         : fallback.keyFindings;
@@ -307,7 +381,7 @@ export class GeminiService {
         hasGoals
       ),
       engagementNarrative:
-        candidate.engagementNarrative?.trim() && !hasUnverifiedPercentage(candidate.engagementNarrative)
+        candidate.engagementNarrative?.trim() && !hasConflictingNumbers(candidate.engagementNarrative)
           ? candidate.engagementNarrative.trim()
           : fallback.engagementNarrative,
       communityFindings: pickGroundedText(
@@ -358,7 +432,7 @@ export class GeminiService {
         ),
       },
       partnerImpactSummary:
-        candidate.partnerImpactSummary?.trim() && !hasUnverifiedPercentage(candidate.partnerImpactSummary)
+        candidate.partnerImpactSummary?.trim() && !hasConflictingNumbers(candidate.partnerImpactSummary)
           ? candidate.partnerImpactSummary.trim()
           : fallback.partnerImpactSummary,
       eventIntroduction: candidate.eventBackground?.trim() || fallback.eventBackground,
@@ -396,6 +470,24 @@ export class GeminiService {
     metrics: ReportMetricsForAI
   ): Promise<AINarrativeReport> {
     const apiKey = process.env.GEMINI_API_KEY;
+
+    const roleValidCount = metrics.roleResponseStats?.validResponses ?? 0;
+    const roleUnansweredCount = metrics.roleResponseStats?.unanswered ?? Math.max(metrics.totalRegistered - roleValidCount, 0);
+    const goalValidCount = metrics.goalResponseStats?.validResponses ?? 0;
+    const goalUnansweredCount = metrics.goalResponseStats?.unanswered ?? Math.max(metrics.totalRegistered - goalValidCount, 0);
+    const preRegCount = metrics.registrationWindowStats?.preEventCount ?? metrics.totalRegistered;
+    const postRegCount = metrics.registrationWindowStats?.postEventCount ?? 0;
+    const orgTotal = metrics.totalOrganizationsCount ?? (metrics.topOrganizations?.length || 0);
+    const badgeData = metrics.badgeDistribution || {
+      attended: 0,
+      participant: 0,
+      winner: 0,
+      speaker: 0,
+    };
+    const totalBadgesIssued =
+      metrics.totalBadgeRecords ??
+      (badgeData.attended + badgeData.participant + badgeData.winner + badgeData.speaker);
+    const uniqueBadged = metrics.uniqueBadgeHolders ?? Math.min(metrics.totalAttended, totalBadgesIssued);
 
     // Truth-based fallback used when Gemini is unavailable.
     const generateFallback = (): AINarrativeReport => {
@@ -493,20 +585,22 @@ export class GeminiService {
         `The primary objective was to deliver the event described by the organizer while providing participants with an opportunity to engage with the relevant technical or professional subject matter.\n\nA secondary objective was to facilitate meaningful participation and community connection. Sheeba's registration and attendance infrastructure provides verified data that can be used to understand the event's actual reach and participation.`;
 
       const delivery =
-        `Registration was managed through Sheeba, allowing participants to provide registration information before attending the event. On the event day, attendees were verified through Sheeba's QR-based check-in process, creating a record that distinguishes registered participants from those who physically attended.\n\nOf the ${metrics.totalRegistered} registered participant(s), ${metrics.totalAttended} were recorded as checked in, representing a verified attendance rate of ${metrics.attendanceRate}%.`;
+        `Registration was managed through Sheeba, allowing participants to provide registration information before attending the event. On the event day, attendees were verified through Sheeba's QR-based check-in process, creating a timestamped record that distinguishes registered participants from those who physically attended.\n\nOf the ${metrics.totalRegistered} registered participant(s)${
+          postRegCount > 0
+            ? ` (${preRegCount} pre-event or event-day registrations and ${postRegCount} post-event registrations recorded after the event date)`
+            : ''
+        }, ${metrics.totalAttended} were recorded as checked in, representing a verified attendance rate of ${metrics.attendanceRate}%.`;
 
       const audienceOverview = hasRoles
-        ? `Attendee submissions reflect representation across ${topRoles}. This breakdown is based on information provided by participants during registration.\n\nThe recorded composition provides a factual view of the professional and participant groups reached by the event without assuming demographic characteristics that were not captured by Sheeba.`
-        : `A total of ${metrics.totalRegistered} participant(s) registered for the event. No role-specific demographic responses were recorded, so a more detailed professional composition cannot be established from the available registration data.`;
+        ? `Based on ${roleValidCount} valid registration response(s) out of ${metrics.totalRegistered} total registration(s) (${roleUnansweredCount} unanswered), submissions reflect the following distribution: ${topRoles}.\n\nPercentages use the ${roleValidCount} valid responses as the denominator and reflect registered respondents rather than exclusively checked-in door attendees.`
+        : `A total of ${metrics.totalRegistered} participant(s) registered for the event. No role-specific demographic responses were recorded, so a more detailed profile composition cannot be established from the available registration data.`;
 
       const experienceNarrative = hasRoles
-        ? `The available registration data provides the following role distribution: ${topRoles}.\n\nThis information indicates the types of participants reached by the event, but it should not be interpreted as a measure of professional seniority unless experience level was explicitly collected during registration.`
+        ? `Among the ${roleValidCount} registration respondent(s) who answered the profile question (${roleUnansweredCount} unanswered), the recorded distribution was: ${topRoles}.\n\nThis summarizes participant categories submitted during registration and should not be conflated with physical check-in attendance (${metrics.totalAttended}) or assumed seniority levels.`
         : `No experience-level or role-specific responses were recorded during registration. Therefore, the professional experience distribution of attendees cannot be determined from the available data.`;
 
-      const orgTotal = metrics.totalOrganizationsCount ?? (metrics.topOrganizations?.length || 0);
-
       const organizationsNarrative = hasOrgs
-        ? `Participants reported affiliations across ${orgTotal} distinct organization(s), including ${topOrgs}.\n\nThis organizational representation demonstrates the range of institutions represented in the registration data. The available data can therefore be used to document cross-organizational participation without assuming additional affiliations that were not submitted.`
+        ? `Participants reported affiliations across ${orgTotal} distinct organization(s) during registration, including ${topOrgs}.\n\nThis count reflects distinct organization names entered in registration responses across the ${metrics.totalRegistered} registered pool without assuming unreported affiliations.`
         : `No organizational affiliations were recorded during registration. As a result, the event's institutional or cross-sector representation cannot be determined from the available data.`;
 
       const interestsNarrative = hasInterests
@@ -514,19 +608,11 @@ export class GeminiService {
         : `No specific technical interest responses were submitted during registration. Consequently, the available data does not support a more detailed analysis of attendee interests.`;
 
       const motivationNarrative = hasGoals
-        ? `Participants reported the following goals or motivations: ${topGoals}.\n\nThese responses provide direct evidence of what participants expected to gain from the event and can be used to understand the educational, professional, or networking objectives expressed during registration.`
+        ? `Based on ${goalValidCount} valid goal response(s) out of ${metrics.totalRegistered} registration(s) (${goalUnansweredCount} unanswered), participants reported: ${topGoals}.\n\nThese responses reflect motivations submitted during registration and use the ${goalValidCount} respondent pool as the percentage denominator.`
         : `No specific attendee goals or motivations were recorded during registration. The available data therefore cannot establish a detailed motivation profile for participants.`;
 
-      const badgeData =
-        metrics.badgeDistribution || {
-          attended: metrics.totalAttended,
-          participant: 0,
-          winner: 0,
-          speaker: 0,
-        };
-
       const engagementNarrative =
-        `Of the ${metrics.totalAttended} verified attendees, ${badgeData.attended} received Attended credentials. ${badgeData.participant} received Participant credentials, ${badgeData.speaker} were recorded as Speakers, and ${badgeData.winner} were recorded as Winners.\n\nThese credentials provide additional information about participation beyond registration and physical attendance.`;
+        `Of the ${metrics.totalAttended} verified in-person attendee(s), ${uniqueBadged} unique attendee(s) hold at least one active Sheeba credential, across ${totalBadgesIssued} total badge award record(s) issued (${badgeData.attended} Attended, ${badgeData.participant} Participant, ${badgeData.speaker} Speaker, and ${badgeData.winner} Winner).\n\nNote that an attendee can earn more than one badge type (for example, both Attended and Participant), so total badge records reflect cumulative credential events rather than distinct people.`;
 
       const attendeeVoice =
         (metrics.customQA || [])
@@ -566,14 +652,14 @@ export class GeminiService {
           title:
             'Finding 2 — Organizational Footprint',
           evidence: hasOrgs
-            ? `Registrants represented ${metrics.topOrganizations!.length} distinct organization(s): ${topOrgs}.`
+            ? `Registrants represented ${orgTotal} distinct organization(s); top recorded entries included: ${topOrgs}.`
             : 'No organizational affiliations were submitted during registration.',
         },
         {
           title:
             'Finding 3 — Attendee Profiles',
           evidence: hasRoles
-            ? `The recorded role distribution was: ${topRoles}.`
+            ? `Among ${roleValidCount} valid registration responses (${roleUnansweredCount} unanswered), the recorded profile distribution was: ${topRoles}.`
             : 'No specific professional role breakdown was captured.',
         },
         {
@@ -707,64 +793,62 @@ Analyze the following verified post-event dossier.
 
 === VERIFIED PLATFORM METRICS ===
 - Total Registered Attendees: ${metrics.totalRegistered}
-- Total Checked-in In-Person: ${metrics.totalAttended}
-- Verified Attendance Rate: ${metrics.attendanceRate}%
-- Badge Distribution: ${JSON.stringify(
-      metrics.badgeDistribution || {
-        attended: metrics.totalAttended,
-        participant: 0,
-        winner: 0,
-        speaker: 0,
+- Registration Timing Breakdown: ${JSON.stringify(
+      metrics.registrationWindowStats || {
+        preEventCount: metrics.totalRegistered,
+        postEventCount: 0,
+        totalCount: metrics.totalRegistered,
       }
     )}
-- Roles Breakdown: ${JSON.stringify(
-      metrics.rolesBreakdown || []
+- Total Verified Checked-in Attendees (Unique People): ${metrics.totalAttended}
+- Total Check-in Scan Records: ${metrics.totalCheckInRecords ?? metrics.totalAttended}
+- Verified Attendance Rate: ${metrics.attendanceRate}%
+- Unique Badge Holders (Distinct Verified People With Badges): ${uniqueBadged}
+- Total Badge Award Records Issued (Multi-badge cumulative): ${totalBadgesIssued}
+- Badge Distribution by Type: ${JSON.stringify(badgeData)}
+- Roles / Stage Breakdown: ${JSON.stringify(metrics.rolesBreakdown || [])}
+- Roles / Stage Response Population: ${JSON.stringify(
+      metrics.roleResponseStats || {
+        validResponses: 0,
+        unanswered: metrics.totalRegistered,
+        totalRegistrations: metrics.totalRegistered,
+      }
     )}
-- Top Organizations Represented: ${JSON.stringify(
-      metrics.topOrganizations || []
+- Total Distinct Organizations Count: ${orgTotal}
+- Top Organizations Represented: ${JSON.stringify(metrics.topOrganizations || [])}
+- Attendee Goals & Motivations: ${JSON.stringify(metrics.goalsBreakdown || [])}
+- Goals Response Population: ${JSON.stringify(
+      metrics.goalResponseStats || {
+        validResponses: 0,
+        unanswered: metrics.totalRegistered,
+        totalRegistrations: metrics.totalRegistered,
+      }
     )}
-- Attendee Goals & Motivations: ${JSON.stringify(
-      metrics.goalsBreakdown || []
-    )}
-- Primary Areas of Interest / Expertise: ${JSON.stringify(
-      metrics.sampleInterests || []
-    )}
-- Hourly Check-ins: ${JSON.stringify(
-      metrics.hourlyCheckIns || []
-    )}
-- Custom Questions & Verified Answers: ${JSON.stringify(
-      metrics.customQA || []
-    )}
+- Primary Areas of Interest / Expertise: ${JSON.stringify(metrics.sampleInterests || [])}
+- Hourly Check-ins: ${JSON.stringify(metrics.hourlyCheckIns || [])}
+- Custom Questions & Verified Answers: ${JSON.stringify(metrics.customQA || [])}
 
 === DATA INTEGRITY RULES ===
 
-1. Report ONLY facts directly supported by the VERIFIED PLATFORM DATA above.
+1. Report ONLY facts directly supported by the VERIFIED PLATFORM METRICS above.
 
 2. NEVER invent organizations, universities, companies, attendee quotes, statistics, professional backgrounds, or event activities.
 
-3. If rolesBreakdown is empty, explicitly state that no role-specific responses were recorded.
+3. Use EXACT canonical counts everywhere (do NOT alter Total Registered Attendees or Total Verified Checked-in Attendees in any section).
 
-4. If topOrganizations is empty, explicitly state that no organizational affiliations were recorded.
+4. ALWAYS distinguish Unique Badge Holders (${uniqueBadged}) from Total Badge Award Records Issued (${totalBadgesIssued}). NEVER describe ${totalBadgesIssued} badge records as ${totalBadgesIssued} unique attendees.
 
-5. If goalsBreakdown is empty, explicitly state that no attendee goals or motivations were recorded.
+5. ALWAYS state the valid response count and total registrations when reporting breakdown counts/percentages (for example, validResponses out of totalRegistered registrations, noting unanswered counts) and NEVER call registration survey respondents "verified attendees".
 
-6. If sampleInterests is empty, explicitly state that no specific interests were recorded.
+6. If postEventCount > 0 in Registration Timing Breakdown, distinguish pre-event/event-day registrations (${preRegCount}) from post-event registrations (${postRegCount}).
 
-7. If customQA is empty, explicitly state that no custom-question responses were recorded.
+7. NEVER claim "100% immutable", "cryptographic truth layer", "tamper-proof", or blockchain/cryptographic ledger guarantees. Describe attendance tracking accurately as QR-based attendance verification and recorded check-in timestamps.
 
-8. For attendeeVoice, use ONLY exact quotes from customQA.sampleAnswers. If customQA is empty, return [].
+8. If any array (rolesBreakdown, topOrganizations, goalsBreakdown, sampleInterests, customQA) is empty, explicitly state that no data was recorded for that category.
 
-9. Do NOT create fictional attendee quotations.
+9. For attendeeVoice, use ONLY exact quotes from customQA.sampleAnswers. If customQA is empty, return [].
 
-10. Do NOT use generic organizations as examples when real organizational data is unavailable.
-
-11. Do NOT assume that a role means a particular experience or seniority level.
-
-12. Do NOT claim that an event included activities, speakers, workshops, keynotes, or networking unless that information is supported by the event description or verified data.
-
-13. All findings must be traceable to the provided platform data.
-
-14. Distinguish clearly between verified facts and reasonable interpretation.
+10. Do NOT infer seniority from role labels unless explicitly present, and distinguish clearly between verified facts and analytical interpretation.
 
 === REPORT STYLE ===
 

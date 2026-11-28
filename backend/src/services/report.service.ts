@@ -4,6 +4,7 @@ import { UserRole, SponsorReportData } from '../types';
 import { EventService } from './event.service';
 import { GeminiService } from './gemini.service';
 import { CacheService } from './cache.service';
+import { ReportMetricsAggregator } from './reportMetrics';
 
 export class ReportService {
   static async getEventReport(
@@ -43,14 +44,11 @@ export class ReportService {
       }
     }
 
-    // 1. Get attendee roster.
-    const roster = await EventService.getEventRoster(event.id);
+    // 1. Canonical attendee roster (single source of truth; exclude rejected applications from event impact counts).
+    const fullRoster = await EventService.getEventRoster(event.id);
+    const activeRoster = fullRoster.filter((attendee) => attendee.approvalStatus !== 'rejected');
 
-    const checkedIn = roster.filter(
-      (attendee) => attendee.status === 'Checked in'
-    );
-
-    // 2. Count badges awarded at this event.
+    // 2. Count badge records by type AND unique attendees holding at least one active badge.
     const badgesRes = await query(
       `SELECT badge_code, COUNT(*)::INTEGER AS count
        FROM badge_awards
@@ -60,7 +58,21 @@ export class ReportService {
       [event.id]
     );
 
-    const badgeCounts: Record<string, number> = {
+    const uniqueBadgeHoldersRes = await query(
+      `SELECT COUNT(DISTINCT ba.user_id)::INTEGER AS unique_holders
+       FROM badge_awards ba
+       JOIN registrations r
+         ON r.event_id = ba.event_id
+        AND r.user_id = ba.user_id
+        AND r.status = 'registered'
+        AND r.deleted_at IS NULL
+        AND COALESCE(r.approval_status, 'approved') <> 'rejected'
+       WHERE ba.event_id = $1
+         AND ba.revoked_at IS NULL`,
+      [event.id]
+    );
+
+    const badgeCounts = {
       attended: 0,
       participant: 0,
       winner: 0,
@@ -68,29 +80,32 @@ export class ReportService {
     };
 
     for (const badge of badgesRes.rows) {
-      badgeCounts[badge.badge_code] = parseInt(badge.count, 10);
+      if (badge.badge_code in badgeCounts) {
+        (badgeCounts as Record<string, number>)[badge.badge_code] = parseInt(badge.count, 10);
+      }
     }
-
-    // 3. Registration timeline (strictly active, non-deleted registrations).
-    const velocityRes = await query(
-      `SELECT
-        TO_CHAR(registered_at AT TIME ZONE 'Africa/Addis_Ababa', 'Mon DD') AS reg_date,
-        COUNT(*)::INTEGER AS count
-       FROM registrations
-       WHERE event_id = $1
-         AND status = 'registered'
-         AND deleted_at IS NULL
-       GROUP BY reg_date, DATE_TRUNC('day', registered_at AT TIME ZONE 'Africa/Addis_Ababa')
-       ORDER BY DATE_TRUNC('day', registered_at AT TIME ZONE 'Africa/Addis_Ababa') ASC`,
-      [event.id]
+    const uniqueBadgeHolders = parseInt(
+      uniqueBadgeHoldersRes.rows[0]?.unique_holders || '0',
+      10
     );
 
-    const registrationsOverTime = velocityRes.rows.map((row) => ({
-      date: row.reg_date,
-      count: parseInt(row.count, 10),
-    }));
+    // 3. Check-in records total & hourly distribution from active, non-voided check-ins.
+    const checkinStatsRes = await query(
+      `SELECT COUNT(*)::INTEGER AS total_checkin_records
+       FROM check_ins ci
+       JOIN registrations r ON ci.registration_id = r.id
+       WHERE ci.event_id = $1
+         AND ci.voided_at IS NULL
+         AND r.deleted_at IS NULL
+         AND r.status = 'registered'
+         AND COALESCE(r.approval_status, 'approved') <> 'rejected'`,
+      [event.id]
+    );
+    const totalCheckInRecords = parseInt(
+      checkinStatsRes.rows[0]?.total_checkin_records || '0',
+      10
+    );
 
-    // 4. Hourly check-in distribution from active, non-voided check-ins (single source of truth).
     const hourlyRes = await query(
       `SELECT
         TO_CHAR(ci.approved_at AT TIME ZONE 'Africa/Addis_Ababa', 'HH12:00 AM') AS checkin_hour,
@@ -102,6 +117,7 @@ export class ReportService {
          AND ci.voided_at IS NULL
          AND r.deleted_at IS NULL
          AND r.status = 'registered'
+         AND COALESCE(r.approval_status, 'approved') <> 'rejected'
        GROUP BY checkin_hour, trunc_hour
        ORDER BY trunc_hour ASC`,
       [event.id]
@@ -112,396 +128,39 @@ export class ReportService {
       count: parseInt(row.count, 10),
     }));
 
-    // 5. Attendance rate.
-    const attendanceRate =
-      roster.length > 0
-        ? parseFloat(
-            ((checkedIn.length / roster.length) * 100).toFixed(1)
-          )
-        : 0;
-
-    // 6. Demographics and impact analysis.
-    const roleCounts: Record<string, number> = {};
-    const orgCounts: Record<string, number> = {};
-    const goalCounts: Record<string, number> = {};
-    const interestCounts: Record<string, number> = {};
-    const sampleInterests: string[] = [];
-    let roleRespondents = 0;
-    let goalRespondents = 0;
-    let interestRespondents = 0;
-
-    // Prepare custom question lookup.
-    const questionList: Array<{
-      id: string;
-      text: string;
-    }> = [];
-
-    if (
-      event.customQuestions &&
-      Array.isArray(event.customQuestions)
-    ) {
-      event.customQuestions.forEach((question: any) => {
-        const text = (
-          question.questionText ||
-          question.title ||
-          ''
-        ).trim();
-
-        if (text) {
-          questionList.push({
-            id: String(question.id || ''),
-            text,
-          });
-        }
-      });
-    }
-
-    // Analyze every attendee.
-    roster.forEach((attendee) => {
-      const answers = attendee.answers || {};
-
-      // -----------------------------
-      // ROLE
-      // -----------------------------
-      let foundRole =
-        answers.sheba_role ||
-        answers.role ||
-        '';
-
-      if (!foundRole) {
-        for (const [key, value] of Object.entries(answers)) {
-          if (!value) continue;
-
-          const matchedQuestion = questionList.find(
-            (question) => question.id === key
-          );
-
-          const questionText = (
-            matchedQuestion
-              ? matchedQuestion.text
-              : key
-          ).toLowerCase();
-
-          if (
-            questionText.includes('best describes you') ||
-            questionText.includes('role') ||
-            questionText.includes('profession') ||
-            questionText.includes('occupation') ||
-            questionText.includes('stage')
-          ) {
-            foundRole = String(value).trim();
-            break;
-          }
-        }
-      }
-
-      if (foundRole && String(foundRole).trim()) {
-        const cleanedRole = String(foundRole).trim();
-        if (cleanedRole.toUpperCase() !== 'N/A') {
-          roleRespondents += 1;
-        }
-        roleCounts[cleanedRole] =
-          (roleCounts[cleanedRole] || 0) + 1;
-      }
-
-      // -----------------------------
-      // ORGANIZATION
-      // -----------------------------
-      let foundOrg =
-        answers.sheba_organization ||
-        answers.organization ||
-        attendee.organization ||
-        '';
-
-      if (!foundOrg) {
-        for (const [key, value] of Object.entries(answers)) {
-          if (!value) continue;
-
-          const matchedQuestion = questionList.find(
-            (question) => question.id === key
-          );
-
-          const questionText = (
-            matchedQuestion
-              ? matchedQuestion.text
-              : key
-          ).toLowerCase();
-
-          if (
-            questionText.includes('stage') ||
-            questionText.includes('industry') ||
-            questionText.includes('sector') ||
-            questionText.includes('hoping')
-          ) {
-            continue;
-          }
-
-          if (
-            questionText.includes('organization') ||
-            questionText.includes('institution') ||
-            questionText.includes('company') ||
-            questionText.includes('affiliated') ||
-            questionText.includes('name of your startup') ||
-            questionText.includes('startup name') ||
-            questionText.includes('startup')
-          ) {
-            foundOrg = String(value).trim();
-            break;
-          }
-        }
-      }
-
-      if (foundOrg && String(foundOrg).trim()) {
-        const cleanedOrg = String(foundOrg).trim();
-
-        orgCounts[cleanedOrg] =
-          (orgCounts[cleanedOrg] || 0) + 1;
-      }
-
-      // -----------------------------
-      // INTERESTS
-      // -----------------------------
-      let foundInterests =
-        answers.sheba_interests ||
-        answers.interests ||
-        '';
-
-      if (!foundInterests) {
-        for (const [key, value] of Object.entries(answers)) {
-          if (!value) continue;
-
-          const matchedQuestion = questionList.find(
-            (question) => question.id === key
-          );
-
-          const questionText = (
-            matchedQuestion
-              ? matchedQuestion.text
-              : key
-          ).toLowerCase();
-
-          if (
-            questionText.includes('interest') ||
-            questionText.includes('expertise') ||
-            questionText.includes('skills') ||
-            questionText.includes('industry') ||
-            questionText.includes('sector') ||
-            questionText.includes('domain')
-          ) {
-            foundInterests = value;
-            break;
-          }
-        }
-      }
-
-      if (foundInterests) {
-        const interestList = Array.isArray(foundInterests)
-          ? foundInterests
-          : String(foundInterests).split(/[,;\n]/);
-
-        let hadValidInterest = false;
-        interestList.forEach((item: any) => {
-          const cleaned = String(item).trim();
-
-          if (cleaned && cleaned.toUpperCase() !== 'N/A') {
-            hadValidInterest = true;
-            interestCounts[cleaned] = (interestCounts[cleaned] || 0) + 1;
-            if (!sampleInterests.includes(cleaned)) {
-              sampleInterests.push(cleaned);
-            }
-          }
-        });
-        if (hadValidInterest) {
-          interestRespondents += 1;
-        }
-      }
-
-      // -----------------------------
-      // GOALS
-      // -----------------------------
-      let foundGoals =
-        answers.sheba_goals ||
-        answers.goals ||
-        '';
-
-      if (!foundGoals) {
-        for (const [key, value] of Object.entries(answers)) {
-          if (!value) continue;
-
-          const matchedQuestion = questionList.find(
-            (question) => question.id === key
-          );
-
-          const questionText = (
-            matchedQuestion
-              ? matchedQuestion.text
-              : key
-          ).toLowerCase();
-
-          if (
-            questionText.includes('hoping to gain') ||
-            questionText.includes('hoping to get') ||
-            questionText.includes('goal') ||
-            questionText.includes('motivation') ||
-            questionText.includes('objective') ||
-            questionText.includes('why are you attending')
-          ) {
-            foundGoals = value;
-            break;
-          }
-        }
-      }
-
-      if (foundGoals) {
-        const goalList = Array.isArray(foundGoals)
-          ? foundGoals
-          : String(foundGoals).split(/[,;\n]/);
-
-        let hadValidGoal = false;
-        goalList.forEach((item: any) => {
-          const cleaned = String(item).trim();
-
-          if (cleaned && cleaned.toUpperCase() !== 'N/A') {
-            hadValidGoal = true;
-            goalCounts[cleaned] =
-              (goalCounts[cleaned] || 0) + 1;
-          }
-        });
-        if (hadValidGoal) {
-          goalRespondents += 1;
-        }
-      }
+    // 4. Centralized canonical aggregation across all dimensions & denominators.
+    const canonical = ReportMetricsAggregator.aggregate({
+      eventDate: event.rawDate || event.date,
+      roster: activeRoster,
+      badgeCounts,
+      uniqueBadgeHolders,
+      totalCheckInRecords,
+      hourlyCheckIns,
+      customQuestions: event.customQuestions || [],
     });
-
-    // 7. Calculate role percentages among role respondents (sorted descending).
-    const rolesBreakdown = Object.entries(roleCounts)
-      .filter(([role]) => role && role.toUpperCase() !== 'N/A')
-      .map(([role, count]) => ({
-        role,
-        count,
-        percentage:
-          roleRespondents > 0
-            ? Math.round((count / roleRespondents) * 100)
-            : 0,
-      }))
-      .sort((a, b) => b.count - a.count);
-
-    // 8. Calculate goal percentages among goal respondents (sorted descending).
-    const goalsBreakdown = Object.entries(goalCounts)
-      .filter(([goal]) => goal && goal.toUpperCase() !== 'N/A')
-      .map(([goal, count]) => ({
-        goal,
-        count,
-        percentage:
-          goalRespondents > 0
-            ? Math.round((count / goalRespondents) * 100)
-            : 0,
-      }))
-      .sort((a, b) => b.count - a.count);
-
-    // 8b. Calculate interests & sector percentages among interest respondents (sorted descending).
-    const interestsBreakdown = Object.entries(interestCounts)
-      .filter(([name]) => name && name.toUpperCase() !== 'N/A')
-      .map(([name, count]) => ({
-        name: name === 'Other' ? 'Other / Cross-Sector Tech' : name,
-        count,
-        percentage:
-          interestRespondents > 0
-            ? Math.round((count / interestRespondents) * 100)
-            : 0,
-      }))
-      .sort((a, b) => b.count - a.count);
-
-    // 9. Rank organizations by attendee count (clean invalid names, preserve true total count).
-    const validOrgEntries = Object.entries(orgCounts)
-      .filter(([name]) => name && name.trim().length > 1 && !['n/a', 'none', 'na', 'nil', '-', 'unknown'].includes(name.trim().toLowerCase()))
-      .map(([name, count]) => ({
-        name,
-        count,
-      }))
-      .sort((a, b) => b.count - a.count);
-
-    const totalOrganizationsCount = validOrgEntries.length;
-    const topOrganizations = validOrgEntries.slice(0, 30);
-
-    // 10. Extract custom question responses.
-    const customQAMap: Record<string, string[]> = {};
-
-    if (
-      event.customQuestions &&
-      Array.isArray(event.customQuestions)
-    ) {
-      event.customQuestions.forEach((question: any) => {
-        const text =
-          question.questionText ||
-          question.title ||
-          '';
-
-        if (text) {
-          customQAMap[text] = [];
-        }
-      });
-    }
-
-    questionList.forEach((question) => {
-      customQAMap[question.text] = [];
-    });
-
-    roster.forEach((attendee) => {
-      const answers = attendee.answers || {};
-
-      Object.entries(answers).forEach(([key, value]) => {
-        if (key.startsWith('sheba_') || !value) {
-          return;
-        }
-
-        const matchedQuestion = questionList.find(
-          (question) => question.id === key
-        );
-
-        const questionLabel = matchedQuestion
-          ? matchedQuestion.text
-          : key;
-
-        if (!customQAMap[questionLabel]) {
-          customQAMap[questionLabel] = [];
-        }
-
-        const valueString = Array.isArray(value)
-          ? value.join(', ')
-          : String(value).trim();
-
-        if (
-          valueString &&
-          !customQAMap[questionLabel].includes(valueString)
-        ) {
-          customQAMap[questionLabel].push(valueString);
-        }
-      });
-    });
-
-    const customQA = Object.entries(customQAMap)
-      .filter(([_, answers]) => answers.length > 0)
-      .map(([question, answers]) => ({
-        question,
-        sampleAnswers: answers.slice(0, 10),
-      }));
 
     // Compute deterministic fingerprint of all verified report metrics for staleness detection
     const metricsHash = crypto
       .createHash('sha256')
       .update(
         JSON.stringify({
-          totalRegistered: roster.length,
-          totalAttended: checkedIn.length,
-          attendanceRate,
-          badgeCounts,
-          rolesBreakdown,
-          topOrganizations,
-          totalOrganizationsCount,
-          goalsBreakdown,
-          interestsBreakdown,
-          customQA,
+          totalRegistered: canonical.totalRegistered,
+          totalAttended: canonical.totalAttended,
+          totalCheckInRecords: canonical.totalCheckInRecords,
+          attendanceRate: canonical.attendanceRate,
+          badgeCounts: canonical.badgeDistribution,
+          uniqueBadgeHolders: canonical.uniqueBadgeHolders,
+          totalBadgeRecords: canonical.totalBadgeRecords,
+          registrationWindowStats: canonical.registrationWindowStats,
+          rolesBreakdown: canonical.rolesBreakdown,
+          roleResponseStats: canonical.roleResponseStats,
+          topOrganizations: canonical.topOrganizations,
+          totalOrganizationsCount: canonical.totalOrganizationsCount,
+          goalsBreakdown: canonical.goalsBreakdown,
+          goalResponseStats: canonical.goalResponseStats,
+          interestsBreakdown: canonical.interestsBreakdown,
+          interestResponseStats: canonical.interestResponseStats,
+          customQA: canonical.customQA,
         })
       )
       .digest('hex')
@@ -543,7 +202,15 @@ export class ReportService {
             customSections = finalNarrative.customSections;
           }
           const savedMetricsHash = finalNarrative?._meta?.metricsHash;
-          isNarrativeStale = Boolean(savedMetricsHash && savedMetricsHash !== metricsHash);
+          const narrativeConflicts = ReportMetricsAggregator.findNarrativeCountConflicts(
+            finalNarrative,
+            canonical
+          );
+          isNarrativeStale = Boolean(
+            !savedMetricsHash ||
+            savedMetricsHash !== metricsHash ||
+            narrativeConflicts.length > 0
+          );
           reportUpdatedAt = savedRow.updated_at ? new Date(savedRow.updated_at).toISOString() : '';
         }
       } catch (dbErr) {
@@ -563,22 +230,24 @@ export class ReportService {
           organizerName: event.organizerName,
         },
         {
-          totalRegistered: roster.length,
-          totalAttended: checkedIn.length,
-          attendanceRate,
-          badgeDistribution: {
-            attended: badgeCounts.attended,
-            participant: badgeCounts.participant,
-            winner: badgeCounts.winner,
-            speaker: badgeCounts.speaker,
-          },
-          rolesBreakdown,
-          topOrganizations,
-          totalOrganizationsCount,
-          goalsBreakdown,
-          sampleInterests,
-          hourlyCheckIns,
-          customQA,
+          totalRegistered: canonical.totalRegistered,
+          totalAttended: canonical.totalAttended,
+          totalCheckInRecords: canonical.totalCheckInRecords,
+          attendanceRate: canonical.attendanceRate,
+          badgeDistribution: canonical.badgeDistribution,
+          uniqueBadgeHolders: canonical.uniqueBadgeHolders,
+          totalBadgeRecords: canonical.totalBadgeRecords,
+          registrationWindowStats: canonical.registrationWindowStats,
+          rolesBreakdown: canonical.rolesBreakdown,
+          roleResponseStats: canonical.roleResponseStats,
+          topOrganizations: canonical.topOrganizations,
+          totalOrganizationsCount: canonical.totalOrganizationsCount,
+          goalsBreakdown: canonical.goalsBreakdown,
+          goalResponseStats: canonical.goalResponseStats,
+          sampleInterests: canonical.sampleInterests,
+          interestResponseStats: canonical.interestResponseStats,
+          hourlyCheckIns: canonical.hourlyCheckIns,
+          customQA: canonical.customQA,
         }
       );
       narrativeSource = finalNarrative?._meta?.source === 'ai' ? 'ai' : 'deterministic';
@@ -590,7 +259,12 @@ export class ReportService {
       };
     }
 
-    // 12. Build the complete report.
+    const consistencyValidation = ReportMetricsAggregator.validateReportConsistency({
+      ...canonical,
+      aiNarrative: finalNarrative,
+    });
+
+    // 12. Build the complete report from canonical metrics.
     const reportData: SponsorReportData = {
       eventId: event.id,
       eventTitle: event.title,
@@ -600,24 +274,28 @@ export class ReportService {
       eventLocation: event.location,
       organizerName: event.organizerName,
       customQuestions: event.customQuestions || [],
-      totalRegistered: roster.length,
-      totalAttended: checkedIn.length,
-      attendanceRate,
-      badgeDistribution: {
-        attended: badgeCounts.attended,
-        participant: badgeCounts.participant,
-        winner: badgeCounts.winner,
-        speaker: badgeCounts.speaker,
-      },
-      registrationsOverTime,
-      hourlyCheckIns,
-      attendees: roster,
-      rolesBreakdown,
-      topOrganizations,
-      totalOrganizationsCount,
-      goalsBreakdown,
-      interestsBreakdown,
-      sampleInterests: interestsBreakdown.map((i) => i.name),
+      totalRegistered: canonical.totalRegistered,
+      totalAttended: canonical.totalAttended,
+      totalCheckInRecords: canonical.totalCheckInRecords,
+      attendanceRate: canonical.attendanceRate,
+      badgeDistribution: canonical.badgeDistribution,
+      uniqueBadgeHolders: canonical.uniqueBadgeHolders,
+      totalBadgeRecords: canonical.totalBadgeRecords,
+      registrationsOverTime: canonical.registrationsOverTime,
+      postEventRegistrationsOverTime: canonical.postEventRegistrationsOverTime,
+      registrationWindowStats: canonical.registrationWindowStats,
+      hourlyCheckIns: canonical.hourlyCheckIns,
+      attendees: activeRoster,
+      rolesBreakdown: canonical.rolesBreakdown,
+      roleResponseStats: canonical.roleResponseStats,
+      topOrganizations: canonical.topOrganizations,
+      totalOrganizationsCount: canonical.totalOrganizationsCount,
+      goalsBreakdown: canonical.goalsBreakdown,
+      goalResponseStats: canonical.goalResponseStats,
+      interestsBreakdown: canonical.interestsBreakdown,
+      interestResponseStats: canonical.interestResponseStats,
+      sampleInterests: canonical.interestsBreakdown.map((i) => i.name),
+      consistencyValidation,
       aiNarrative: finalNarrative,
       customNotes,
       customSections,

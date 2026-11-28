@@ -390,7 +390,7 @@ export const LoginPage: React.FC = () => {
                 ? 'Sign in to access your event dashboard and check-ins.'
                 : 'Sign in to view your events and verifiable badges.'
               : loginRole === 'ORGANIZER'
-                ? 'Host community events and issue tamper-proof badges in Ethiopia.'
+                ? 'Host community events and issue verifiable badges in Ethiopia.'
                 : 'Verifiable credentials and tech events in Ethiopia.'}
         </p>
       </div>

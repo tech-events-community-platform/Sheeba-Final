@@ -52,6 +52,33 @@ export interface AttendeeRosterItem {
   notificationError?: string | null;
 }
 
+export interface ReportResponsePopulationStats {
+  validResponses: number;
+  unanswered: number;
+  totalRegistrations: number;
+  questionLabel?: string;
+}
+
+export interface ReportRegistrationWindowStats {
+  preEventCount: number;
+  postEventCount: number;
+  totalCount: number;
+  cutoffIso: string;
+}
+
+export interface ReportConsistencyCheck {
+  key: string;
+  passed: boolean;
+  message: string;
+}
+
+export interface ReportConsistencyValidation {
+  isValid: boolean;
+  checkedAt: string;
+  checks: ReportConsistencyCheck[];
+  warnings: string[];
+}
+
 export interface SponsorReportData {
   eventId: string;
   eventTitle: string;
@@ -63,6 +90,7 @@ export interface SponsorReportData {
   customQuestions?: any[];
   totalRegistered: number;
   totalAttended: number;
+  totalCheckInRecords?: number;
   attendanceRate: number;
   badgeDistribution: {
     attended: number;
@@ -70,15 +98,23 @@ export interface SponsorReportData {
     winner: number;
     speaker: number;
   };
+  uniqueBadgeHolders?: number;
+  totalBadgeRecords?: number;
   registrationsOverTime: { date: string; count: number }[];
+  postEventRegistrationsOverTime?: { date: string; count: number }[];
+  registrationWindowStats?: ReportRegistrationWindowStats;
   hourlyCheckIns: { time?: string; hour?: string; count: number }[];
   attendees?: AttendeeRosterItem[];
   rolesBreakdown?: { role: string; count: number; percentage: number }[];
+  roleResponseStats?: ReportResponsePopulationStats;
   topOrganizations?: { name: string; count: number }[];
   totalOrganizationsCount?: number;
   goalsBreakdown?: { goal: string; count: number; percentage: number }[];
+  goalResponseStats?: ReportResponsePopulationStats;
   interestsBreakdown?: { name: string; count: number; percentage: number }[];
+  interestResponseStats?: ReportResponsePopulationStats;
   sampleInterests?: string[];
+  consistencyValidation?: ReportConsistencyValidation;
   aiNarrative?: {
     executiveSummary: string;
     eventBackground: string;

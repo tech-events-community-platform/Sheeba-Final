@@ -19,7 +19,12 @@ export class EventService {
     if (row.event_date) {
       try {
         const d = new Date(row.event_date);
-        formattedDate = d.toISOString().split('T')[0];
+        formattedDate = new Intl.DateTimeFormat('en-CA', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          timeZone: 'Africa/Addis_Ababa',
+        }).format(d);
       } catch {
         formattedDate = String(row.event_date);
       }
@@ -1094,11 +1099,11 @@ export class EventService {
         u.organization,
         r.registered_at,
         r.answers,
-        ci.id AS check_in_id,
-        ci.approved_at AS check_in_time,
+        BOOL_OR(ci.id IS NOT NULL AND ci.voided_at IS NULL) AS has_active_checkin,
+        MAX(ci.approved_at) FILTER (WHERE ci.voided_at IS NULL) AS check_in_time,
         t.status AS ticket_status,
         COALESCE(
-          json_agg(b.badge_code) FILTER (WHERE b.id IS NOT NULL AND b.revoked_at IS NULL),
+          json_agg(DISTINCT b.badge_code) FILTER (WHERE b.id IS NOT NULL AND b.revoked_at IS NULL),
           '[]'::json
         ) AS badges
       FROM registrations r
@@ -1107,22 +1112,30 @@ export class EventService {
       LEFT JOIN tickets t ON t.registration_id = r.id
       LEFT JOIN badge_awards b ON b.event_id = r.event_id AND b.user_id = u.id
       WHERE r.event_id = $1 AND r.status = 'registered' AND r.deleted_at IS NULL
-      GROUP BY r.id, u.id, ci.id, t.id
+      GROUP BY r.id, u.id, t.id
       ORDER BY r.registered_at ASC
     `;
 
     const result = await query(queryText, [event.id]);
 
+    const addisDateFormatter = new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      timeZone: 'Africa/Addis_Ababa',
+    });
+
     const roster = result.rows.map((row) => {
       const badgesList = Array.isArray(row.badges) ? row.badges : [];
       const hasAttendedBadge = badgesList.includes('attended');
       const isCheckedIn = Boolean(
-        (row.check_in_id && !row.voided_at) ||
+        row.has_active_checkin ||
         row.ticket_status === 'CHECKED_IN' ||
         row.ticket_status === 'Used' ||
         hasAttendedBadge
       );
       const checkInTimeDate = row.check_in_time;
+      const regDateObj = row.registered_at ? new Date(row.registered_at) : null;
       return {
         id: row.attendee_id,
         registrationId: row.registration_id,
@@ -1131,13 +1144,20 @@ export class EventService {
         email: row.email,
         phone: row.phone || undefined,
         organization: row.organization || undefined,
-        registrationDate: new Date(row.registered_at).toISOString().split('T')[0],
+        registrationDate:
+          regDateObj && !isNaN(regDateObj.getTime())
+            ? addisDateFormatter.format(regDateObj)
+            : '',
+        registeredAtIso:
+          regDateObj && !isNaN(regDateObj.getTime())
+            ? regDateObj.toISOString()
+            : undefined,
         status: (isCheckedIn ? 'Checked in' : 'Registered') as 'Checked in' | 'Registered',
         approvalStatus: (row.approval_status || 'approved') as RegistrationApprovalStatus,
         checkInTime: checkInTimeDate
-          ? new Date(checkInTimeDate).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) + ' EAT'
+          ? new Date(checkInTimeDate).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Addis_Ababa' }) + ' EAT'
           : undefined,
-        badges: row.badges || [],
+        badges: badgesList,
         answers: typeof row.answers === 'string' ? JSON.parse(row.answers) : row.answers || {},
         notificationStatus: row.notification_status || 'pending',
         notificationError: row.notification_error || null,

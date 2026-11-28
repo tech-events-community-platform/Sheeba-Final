@@ -246,6 +246,7 @@ export interface AttendeeRosterItem {
   phone?: string;
   organization?: string;
   registrationDate: string;
+  registeredAtIso?: string;
   status: 'Registered' | 'Checked in';
   checkInTime?: string;
   badges: BadgeCode[];
@@ -257,6 +258,32 @@ export interface AttendeeRosterItem {
   notificationError?: string | null;
 }
 
+export interface ReportResponsePopulationStats {
+  validResponses: number;
+  unanswered: number;
+  totalRegistrations: number;
+  questionLabel?: string;
+}
+
+export interface ReportRegistrationWindowStats {
+  preEventCount: number;
+  postEventCount: number;
+  totalCount: number;
+  cutoffIso: string;
+}
+
+export interface ReportConsistencyCheck {
+  key: string;
+  passed: boolean;
+  message: string;
+}
+
+export interface ReportConsistencyValidation {
+  isValid: boolean;
+  checkedAt: string;
+  checks: ReportConsistencyCheck[];
+  warnings: string[];
+}
 
 export interface SponsorReportData {
   eventId: string;
@@ -269,6 +296,7 @@ export interface SponsorReportData {
   customQuestions?: any[];
   totalRegistered: number;
   totalAttended: number;
+  totalCheckInRecords?: number;
   attendanceRate: number;
   badgeDistribution: {
     attended: number;
@@ -276,15 +304,23 @@ export interface SponsorReportData {
     winner: number;
     speaker: number;
   };
+  uniqueBadgeHolders?: number;
+  totalBadgeRecords?: number;
   registrationsOverTime: Array<{ date: string; count: number }>;
+  postEventRegistrationsOverTime?: Array<{ date: string; count: number }>;
+  registrationWindowStats?: ReportRegistrationWindowStats;
   hourlyCheckIns?: Array<{ hour: string; count: number }>;
   attendees: AttendeeRosterItem[];
   rolesBreakdown?: Array<{ role: string; count: number; percentage: number }>;
+  roleResponseStats?: ReportResponsePopulationStats;
   topOrganizations?: Array<{ name: string; count: number }>;
   totalOrganizationsCount?: number;
   goalsBreakdown?: Array<{ goal: string; count: number; percentage: number }>;
+  goalResponseStats?: ReportResponsePopulationStats;
   interestsBreakdown?: Array<{ name: string; count: number; percentage: number }>;
+  interestResponseStats?: ReportResponsePopulationStats;
   sampleInterests?: string[];
+  consistencyValidation?: ReportConsistencyValidation;
   aiNarrative?: {
     executiveSummary: string;
     eventBackground: string;
