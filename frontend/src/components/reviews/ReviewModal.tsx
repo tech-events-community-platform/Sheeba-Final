@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Star, X, Check, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import type { EventReviewItem } from '../../types/review';
-import { api } from '../../services/api';
+import { useReviewModal } from './useReviewModal';
 
 interface ReviewModalProps {
   isOpen: boolean;
@@ -31,79 +31,18 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   onReviewSaved,
   onReviewDeleted,
 }) => {
-  const [rating, setRating] = useState<number>(existingReview?.rating || 5);
-  const [hoverRating, setHoverRating] = useState<number>(0);
-  const [comment, setComment] = useState<string>(existingReview?.comment || '');
-  const [isAnonymous, setIsAnonymous] = useState<boolean>(existingReview?.isAnonymous || false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (existingReview) {
-      setRating(existingReview.rating);
-      setComment(existingReview.comment);
-      setIsAnonymous(existingReview.isAnonymous);
-    } else {
-      setRating(5);
-      setComment('');
-      setIsAnonymous(false);
-    }
-    setError(null);
-  }, [existingReview, isOpen]);
+  const m = useReviewModal({
+    isOpen,
+    eventId,
+    existingReview,
+    onClose,
+    onReviewSaved,
+    onReviewDeleted,
+  });
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (comment.trim().length < 3) {
-      setError('Please provide at least 3 characters of feedback.');
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      let saved: EventReviewItem;
-      if (existingReview) {
-        saved = await api.reviews.updateReview(existingReview.id, {
-          rating,
-          comment: comment.trim(),
-          isAnonymous,
-        });
-      } else {
-        saved = await api.reviews.submitReview(eventId, {
-          rating,
-          comment: comment.trim(),
-          isAnonymous,
-        });
-      }
-      onReviewSaved(saved);
-      onClose();
-    } catch (err: any) {
-      setError(err?.message || 'Failed to save feedback. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!existingReview) return;
-    if (!window.confirm('Are you sure you want to delete your feedback?')) return;
-
-    setLoading(true);
-    try {
-      await api.reviews.deleteReview(existingReview.id);
-      if (onReviewDeleted) onReviewDeleted();
-      onClose();
-    } catch (err: any) {
-      setError(err?.message || 'Failed to delete review.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const activeRating = hoverRating || rating;
+  const activeRating = m.hoverRating || m.rating;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
@@ -111,7 +50,6 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
         className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-[#E8DDD7] transition-all transform animate-scale-up"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
         <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-[#FAF7F5]">
           <div>
             <h3 className="font-serif font-bold text-xl text-[#2D1F23]">
@@ -128,16 +66,14 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          {error && (
+        <form onSubmit={m.handleSubmit} className="p-6 space-y-6">
+          {m.error && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
+              <span>{m.error}</span>
             </div>
           )}
 
-          {/* Star Rating Selector */}
           <div className="space-y-2 text-center py-2">
             <label className="block text-xs font-bold uppercase tracking-wider text-gray-500">
               Your Overall Rating
@@ -147,9 +83,9 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 <button
                   key={star}
                   type="button"
-                  onClick={() => setRating(star)}
-                  onMouseEnter={() => setHoverRating(star)}
-                  onMouseLeave={() => setHoverRating(0)}
+                  onClick={() => m.setRating(star)}
+                  onMouseEnter={() => m.setHoverRating(star)}
+                  onMouseLeave={() => m.setHoverRating(0)}
                   className="p-1.5 transition-transform hover:scale-115 focus:outline-none cursor-pointer"
                   title={`${star} Star${star > 1 ? 's' : ''}`}
                 >
@@ -163,21 +99,18 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 </button>
               ))}
             </div>
-            <p className="text-xs font-semibold text-[#63474D] h-4">
-              {RATING_LABELS[activeRating] || ''}
-            </p>
+            <p className="text-xs font-semibold text-[#63474D] h-4">{RATING_LABELS[activeRating] || ''}</p>
           </div>
 
-          {/* Review Textarea */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
               <label className="font-bold text-[#2D1F23]">Detailed Review & Insights</label>
-              <span className="text-gray-400 text-[11px]">{comment.length}/2000</span>
+              <span className="text-gray-400 text-[11px]">{m.comment.length}/2000</span>
             </div>
             <textarea
               rows={4}
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
+              value={m.comment}
+              onChange={(e) => m.setComment(e.target.value)}
               placeholder="What did you learn? How was the organization, speaker, venue, or content quality? Honest feedback helps organizers and sponsors make future editions even better."
               className="w-full p-3.5 bg-[#FAF7F5] border border-[#E8DDD7] rounded-2xl text-xs text-[#2D1F23] focus:outline-none focus:ring-2 focus:ring-[#63474D] placeholder:text-gray-400 resize-none leading-relaxed"
               maxLength={2000}
@@ -185,7 +118,6 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
             />
           </div>
 
-          {/* Anonymous toggle */}
           <div className="flex items-center justify-between p-3.5 bg-gray-50/80 rounded-2xl border border-gray-100">
             <div className="space-y-0.5">
               <span className="text-xs font-bold text-[#2D1F23] block">Display Anonymously</span>
@@ -196,27 +128,25 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
             <label className="relative inline-flex items-center cursor-pointer">
               <input
                 type="checkbox"
-                checked={isAnonymous}
-                onChange={(e) => setIsAnonymous(e.target.checked)}
+                checked={m.isAnonymous}
+                onChange={(e) => m.setIsAnonymous(e.target.checked)}
                 className="sr-only peer"
               />
               <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#63474D]"></div>
             </label>
           </div>
 
-          {/* Trust notice */}
           <div className="flex items-center gap-2 text-[11px] text-gray-500">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>Only you can edit or update your feedback at any time.</span>
           </div>
 
-          {/* Action buttons */}
           <div className="flex items-center justify-between pt-2 border-t border-gray-100">
             {existingReview ? (
               <button
                 type="button"
-                onClick={handleDelete}
-                disabled={loading}
+                onClick={m.handleDelete}
+                disabled={m.loading}
                 className="text-xs text-red-600 hover:text-red-700 font-semibold px-2 py-1 cursor-pointer transition-colors"
               >
                 Delete Feedback
@@ -229,7 +159,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                disabled={loading}
+                disabled={m.loading}
                 className="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-600 text-xs font-semibold hover:bg-gray-50 transition-colors cursor-pointer"
               >
                 Cancel
@@ -237,10 +167,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
               <Button
                 type="submit"
                 variant="primary"
-                disabled={loading || comment.trim().length < 3}
-                icon={loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                disabled={m.loading || m.comment.trim().length < 3}
+                icon={m.loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
               >
-                {loading ? 'Saving...' : existingReview ? 'Save Changes' : 'Submit Feedback'}
+                {m.loading ? 'Saving...' : existingReview ? 'Save Changes' : 'Submit Feedback'}
               </Button>
             </div>
           </div>

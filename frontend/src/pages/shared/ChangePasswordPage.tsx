@@ -1,19 +1,18 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  KeyRound,
+  Lock,
+  ShieldCheck,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { changePasswordSchema, validateForm } from '../../schemas';
-import {
-  Lock,
-  ArrowLeft,
-  CheckCircle2,
-  AlertCircle,
-  Eye,
-  EyeOff,
-  ShieldCheck,
-  KeyRound,
-} from 'lucide-react';
+import { PasswordInputField } from '../../components/auth/password/PasswordInputField';
 
 export const ChangePasswordPage: React.FC = () => {
   const { user, refreshUser } = useAuth();
@@ -21,20 +20,14 @@ export const ChangePasswordPage: React.FC = () => {
 
   const isForcedChange = Boolean(user?.mustChangePassword);
 
-  // Determine back navigation path based on user role
   const getSettingsPath = () => {
     switch (user?.role) {
-      case 'ORGANIZER':
-        return '/organizer/settings';
-      case 'ADMIN':
-        return '/admin/settings';
-      case 'SPONSOR':
-        return '/sponsor/settings';
-      case 'EXHIBITOR':
-        return '/exhibitor/settings';
+      case 'ORGANIZER': return '/organizer/settings';
+      case 'ADMIN': return '/admin/settings';
+      case 'SPONSOR': return '/sponsor/settings';
+      case 'EXHIBITOR': return '/exhibitor/settings';
       case 'ATTENDEE':
-      default:
-        return '/app/settings';
+      default: return '/app/settings';
     }
   };
 
@@ -43,11 +36,9 @@ export const ChangePasswordPage: React.FC = () => {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -75,20 +66,9 @@ export const ChangePasswordPage: React.FC = () => {
 
     setIsLoading(true);
     try {
-      const res = await api.auth.changePassword({
-        currentPassword,
-        newPassword,
-        confirmPassword,
-      });
-
-      setSuccessMsg(
-        res.message ||
-          'Your password has been changed successfully! Redirecting...'
-      );
-
-      if (refreshUser) {
-        await refreshUser();
-      }
+      const res = await api.auth.changePassword({ currentPassword, newPassword, confirmPassword });
+      setSuccessMsg(res.message || 'Your password has been changed successfully! Redirecting...');
+      if (refreshUser) await refreshUser();
 
       setTimeout(() => {
         if (isForcedChange) {
@@ -111,27 +91,20 @@ export const ChangePasswordPage: React.FC = () => {
 
   return (
     <div className="w-full max-w-xl mx-auto px-4 py-8 space-y-6">
-      {/* Back button (hidden during mandatory onboarding change) */}
       {!isForcedChange && (
         <div>
-          <Link
-            to={settingsPath}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#63474D] hover:underline"
-          >
+          <Link to={settingsPath} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#63474D] hover:underline">
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Settings</span>
           </Link>
         </div>
       )}
 
-      {/* Mandatory Password Change Alert Banner */}
       {isForcedChange && (
         <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3 text-amber-900 shadow-xs animate-fade-in">
           <ShieldCheck className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-1 text-xs leading-relaxed">
-            <p className="font-bold text-sm text-amber-950">
-              Action Required: Set Your Permanent Password
-            </p>
+            <p className="font-bold text-sm text-amber-950">Action Required: Set Your Permanent Password</p>
             <p className="text-amber-800">
               Welcome to Sheeba! For your account security, you must replace your temporary initial password with a permanent, secure password before accessing your event passes and community dashboard.
             </p>
@@ -139,7 +112,6 @@ export const ChangePasswordPage: React.FC = () => {
         </div>
       )}
 
-      {/* Header */}
       <div className="space-y-1">
         <div className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-[#63474D]/10 text-[#63474D] mb-2">
           <KeyRound className="w-5 h-5" />
@@ -153,9 +125,7 @@ export const ChangePasswordPage: React.FC = () => {
         </p>
       </div>
 
-      {/* Main Card */}
       <div className="bg-white border border-[#E8DDD7] rounded-3xl p-6 sm:p-7 shadow-sm space-y-5">
-        {/* Error Alert */}
         {errorMsg && (
           <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2.5 text-xs sm:text-sm text-red-700 animate-fadeIn">
             <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
@@ -163,7 +133,6 @@ export const ChangePasswordPage: React.FC = () => {
           </div>
         )}
 
-        {/* Success Alert */}
         {successMsg && (
           <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-2.5 text-xs sm:text-sm text-emerald-800 animate-fadeIn">
             <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
@@ -172,96 +141,45 @@ export const ChangePasswordPage: React.FC = () => {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Current Password */}
-          <div>
-            <label className="block text-xs font-bold text-[#2D1F23] mb-1.5">
-              Current Password
-            </label>
-            <div className="relative">
-              <input
-                type={showCurrentPassword ? 'text' : 'password'}
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Enter current password"
-                required
-                autoFocus
-                className="w-full pl-10 pr-10 py-2.5 bg-[#FAF7F5] border border-[#E8DDD7] rounded-xl text-xs sm:text-sm text-[#2D1F23] focus:outline-none focus:ring-2 focus:ring-[#63474D]"
-              />
-              <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-              <button
-                type="button"
-                onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                className="absolute right-3 top-3 text-gray-400 hover:text-gray-600 cursor-pointer"
-                aria-label="Toggle current password visibility"
-              >
-                {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
+          <PasswordInputField
+            label="Current Password"
+            value={currentPassword}
+            onChange={setCurrentPassword}
+            show={showCurrentPassword}
+            onToggleShow={() => setShowCurrentPassword(!showCurrentPassword)}
+            placeholder="Enter current password"
+            toggleLabel="Toggle current password visibility"
+            icon={<Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3" />}
+            autoFocus
+          />
 
-          {/* New Password */}
-          <div>
-            <label className="block text-xs font-bold text-[#2D1F23] mb-1.5">
-              New Password
-            </label>
-            <div className="relative">
-              <input
-                type={showNewPassword ? 'text' : 'password'}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-                minLength={6}
-                className="w-full pl-10 pr-10 py-2.5 bg-[#FAF7F5] border border-[#E8DDD7] rounded-xl text-xs sm:text-sm text-[#2D1F23] focus:outline-none focus:ring-2 focus:ring-[#63474D]"
-              />
-              <ShieldCheck className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-              <button
-                type="button"
-                onClick={() => setShowNewPassword(!showNewPassword)}
-                className="absolute right-3 top-3 text-gray-400 hover:text-gray-600 cursor-pointer"
-                aria-label="Toggle new password visibility"
-              >
-                {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            <p className="text-[11px] text-[#756366] mt-1">Must be at least 6 characters long.</p>
-          </div>
+          <PasswordInputField
+            label="New Password"
+            value={newPassword}
+            onChange={setNewPassword}
+            show={showNewPassword}
+            onToggleShow={() => setShowNewPassword(!showNewPassword)}
+            placeholder="••••••••"
+            toggleLabel="Toggle new password visibility"
+            icon={<ShieldCheck className="w-4 h-4 text-gray-400 absolute left-3 top-3" />}
+            minLength={6}
+            helperText="Must be at least 6 characters long."
+          />
 
-          {/* Confirm New Password */}
-          <div>
-            <label className="block text-xs font-bold text-[#2D1F23] mb-1.5">
-              Confirm New Password
-            </label>
-            <div className="relative">
-              <input
-                type={showConfirmPassword ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-                minLength={6}
-                className="w-full pl-10 pr-10 py-2.5 bg-[#FAF7F5] border border-[#E8DDD7] rounded-xl text-xs sm:text-sm text-[#2D1F23] focus:outline-none focus:ring-2 focus:ring-[#63474D]"
-              />
-              <ShieldCheck className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-              <button
-                type="button"
-                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute right-3 top-3 text-gray-400 hover:text-gray-600 cursor-pointer"
-                aria-label="Toggle confirm password visibility"
-              >
-                {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
+          <PasswordInputField
+            label="Confirm New Password"
+            value={confirmPassword}
+            onChange={setConfirmPassword}
+            show={showConfirmPassword}
+            onToggleShow={() => setShowConfirmPassword(!showConfirmPassword)}
+            placeholder="••••••••"
+            toggleLabel="Toggle confirm password visibility"
+            icon={<ShieldCheck className="w-4 h-4 text-gray-400 absolute left-3 top-3" />}
+            minLength={6}
+          />
 
           <div className="pt-2">
-            <Button
-              type="submit"
-              variant="primary"
-              fullWidth
-              isLoading={isLoading}
-              className="py-2.5 text-xs sm:text-sm font-bold rounded-xl shadow-xs"
-            >
+            <Button type="submit" variant="primary" fullWidth isLoading={isLoading} className="py-2.5 text-xs sm:text-sm font-bold rounded-xl shadow-xs">
               Change Password
             </Button>
           </div>

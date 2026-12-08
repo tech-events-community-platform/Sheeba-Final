@@ -1,6 +1,44 @@
 import { query } from '../config/db';
-import { ITicket, EventType } from '../types';
+import { EventType } from '../types';
 import { computeEventDayExpiration } from '../utils/qr.util';
+
+const TICKET_REGISTRATION_SELECT = `
+  SELECT 
+    r.id AS registration_id,
+    r.approval_status,
+    r.payment_status,
+    t.id AS ticket_raw_id,
+    t.ticket_code,
+    t.qr_token,
+    t.qr_code_data_url,
+    t.status,
+    t.is_paid,
+    t.ticket_price,
+    t.currency,
+    t.expires_at,
+    t.checked_in_at,
+    t.created_at,
+    e.id AS event_id,
+    e.title AS event_title,
+    e.description AS event_description,
+    e.event_type,
+    e.event_date,
+    e.start_time,
+    e.end_time,
+    e.time_str,
+    e.location AS event_location,
+    e.venue_name,
+    e.banner_url AS event_banner_url,
+    u.id AS user_id,
+    u.full_name AS attendee_name,
+    u.email AS attendee_email,
+    org.full_name AS organizer_name
+  FROM registrations r
+  JOIN events e ON r.event_id = e.id
+  JOIN users u ON r.user_id = u.id
+  JOIN users org ON e.organizer_id = org.id
+  LEFT JOIN tickets t ON t.registration_id = r.id
+`;
 
 export class TicketService {
   static formatTicket(row: any) {
@@ -36,12 +74,18 @@ export class TicketService {
     return {
       id: row.ticket_code || row.ticket_raw_id || row.id || row.registration_id,
       rawId: row.ticket_raw_id || row.id,
-      ticketCode: isEligibleForActiveQr ? (row.ticket_code || 'SHB-8921') : (isPaymentPending ? 'PENDING_PAYMENT' : 'PENDING'),
+      ticketCode: isEligibleForActiveQr
+        ? row.ticket_code || 'SHB-8921'
+        : isPaymentPending
+        ? 'PENDING_PAYMENT'
+        : 'PENDING',
       registrationId: row.registration_id,
       eventId: row.event_id,
       eventTitle: row.event_title || 'Tech Event',
       eventType: (row.event_type || 'workshop') as EventType,
-      eventDate: row.event_date ? new Date(row.event_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '2026',
+      eventDate: row.event_date
+        ? new Date(row.event_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        : '2026',
       rawEventDate: row.event_date,
       eventTime: row.time_str || `${row.start_time || '09:00 AM'} - ${row.end_time || '05:00 PM'} EAT`,
       eventLocation: row.event_location || row.location,
@@ -49,8 +93,8 @@ export class TicketService {
       attendeeId: row.user_id,
       attendeeName: row.attendee_name || row.full_name,
       attendeeEmail: row.attendee_email || row.email,
-      qrToken: isEligibleForActiveQr ? (row.qr_token || null) : null,
-      qrDataUrl: isEligibleForActiveQr ? (row.qr_code_data_url || null) : null,
+      qrToken: isEligibleForActiveQr ? row.qr_token || null : null,
+      qrDataUrl: isEligibleForActiveQr ? row.qr_code_data_url || null : null,
       status: computedStatus,
       rawStatus: row.status,
       approvalStatus,
@@ -68,95 +112,21 @@ export class TicketService {
 
   static async getAttendeeTickets(userId: string): Promise<any[]> {
     const sql = `
-      SELECT 
-        r.id AS registration_id,
-        r.approval_status,
-        r.payment_status,
-        t.id AS ticket_raw_id,
-        t.ticket_code,
-        t.qr_token,
-        t.qr_code_data_url,
-        t.status,
-        t.is_paid,
-        t.ticket_price,
-        t.currency,
-        t.expires_at,
-        t.checked_in_at,
-        t.created_at,
-        e.id AS event_id,
-        e.title AS event_title,
-        e.description AS event_description,
-        e.event_type,
-        e.event_date,
-        e.start_time,
-        e.end_time,
-        e.time_str,
-        e.location AS event_location,
-        e.venue_name,
-        e.banner_url AS event_banner_url,
-        u.id AS user_id,
-        u.full_name AS attendee_name,
-        u.email AS attendee_email,
-        org.full_name AS organizer_name
-      FROM registrations r
-      JOIN events e ON r.event_id = e.id
-      JOIN users u ON r.user_id = u.id
-      JOIN users org ON e.organizer_id = org.id
-      LEFT JOIN tickets t ON t.registration_id = r.id
+      ${TICKET_REGISTRATION_SELECT}
       WHERE r.user_id = $1 AND r.status = 'registered' AND r.deleted_at IS NULL AND e.deleted_at IS NULL
       ORDER BY e.event_date DESC
     `;
-
     const result = await query(sql, [userId]);
     return result.rows.map(this.formatTicket);
   }
 
   static async getTicketByEventAndUser(eventId: string, userId: string): Promise<any> {
     const sql = `
-      SELECT 
-        r.id AS registration_id,
-        r.approval_status,
-        r.payment_status,
-        t.id AS ticket_raw_id,
-        t.ticket_code,
-        t.qr_token,
-        t.qr_code_data_url,
-        t.status,
-        t.is_paid,
-        t.ticket_price,
-        t.currency,
-        t.expires_at,
-        t.checked_in_at,
-        t.created_at,
-        e.id AS event_id,
-        e.title AS event_title,
-        e.description AS event_description,
-        e.event_type,
-        e.event_date,
-        e.start_time,
-        e.end_time,
-        e.time_str,
-        e.location AS event_location,
-        e.venue_name,
-        e.banner_url AS event_banner_url,
-        u.id AS user_id,
-        u.full_name AS attendee_name,
-        u.email AS attendee_email,
-        org.full_name AS organizer_name
-      FROM registrations r
-      JOIN events e ON r.event_id = e.id
-      JOIN users u ON r.user_id = u.id
-      JOIN users org ON e.organizer_id = org.id
-      LEFT JOIN tickets t ON t.registration_id = r.id
+      ${TICKET_REGISTRATION_SELECT}
       WHERE (r.event_id::text = $1 OR e.share_link_token = $1) AND r.user_id = $2 AND r.status = 'registered' AND r.deleted_at IS NULL AND e.deleted_at IS NULL
     `;
-
     const result = await query(sql, [eventId, userId]);
-
-    if (!result.rowCount || result.rowCount === 0) {
-      return null;
-    }
-
+    if (!result.rowCount || result.rowCount === 0) return null;
     return this.formatTicket(result.rows[0]);
   }
 
@@ -182,7 +152,6 @@ export class TicketService {
     `;
 
     const result = await query(sql, [ticketId]);
-
     if (!result.rowCount || result.rowCount === 0) {
       const err: any = new Error('Ticket not found.');
       err.statusCode = 404;
@@ -190,8 +159,6 @@ export class TicketService {
     }
 
     const row = result.rows[0];
-
-    // Authorization check: Ticket owner, event organizer, or platform admin only
     if (userId && row.user_id !== userId && row.organizer_id !== userId && userRole !== 'admin') {
       const err: any = new Error('Unauthorized. You are not authorized to view this ticket.');
       err.statusCode = 403;
@@ -213,16 +180,13 @@ export class TicketService {
     `;
 
     const result = await query(sql, [cleanCode]);
-    if (!result.rowCount || result.rowCount === 0) {
-      return null;
-    }
+    if (!result.rowCount || result.rowCount === 0) return null;
 
     const row = result.rows[0];
     const isPaymentPending = row.payment_status === 'unsettled';
     const isApproved = row.approval_status === 'approved' || (!row.approval_status && row.qr_token);
     const isCancelled = row.status === 'CANCELLED';
 
-    // Strict ticket eligibility check: Must be approved, paid/settled, non-cancelled, and have a valid QR code
     if (isPaymentPending || !isApproved || isCancelled || !row.qr_code_data_url) {
       const err: any = new Error('Ticket is not eligible for active QR code delivery.');
       err.statusCode = 403;
@@ -233,4 +197,3 @@ export class TicketService {
     return Buffer.from(base64Data, 'base64');
   }
 }
-

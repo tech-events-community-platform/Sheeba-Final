@@ -1,0 +1,120 @@
+import { Response, NextFunction } from 'express';
+import { EventService } from '../../services/event.service';
+import { CheckinService } from '../../services/checkin.service';
+import { sendSuccess } from '../../utils/apiResponse';
+import { AuthRequest } from '../../types';
+
+export const eventRegistrationHandlers = {
+  async registerForEvent(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const eventId = req.params.id as string;
+      const userId = req.user?.userId || req.body.attendee?.id;
+      const { answers = {}, paymentReference, paymentMethod, screenshotUrl, screenshotBase64 } = req.body;
+
+      if (!userId) {
+        return res.status(401).json({ success: false, message: 'Authentication required to register.' });
+      }
+
+      const result = await EventService.registerForEvent({
+        eventId,
+        userId,
+        answers,
+        paymentReference,
+        paymentMethod,
+        screenshotUrl,
+        screenshotBase64,
+      });
+
+      return sendSuccess(
+        res,
+        result,
+        result.isPaymentRequired
+          ? 'Payment verification required to complete ticket registration.'
+          : result.isPendingApproval
+            ? 'Application submitted for organizer review.'
+            : 'Successfully registered for event. QR Ticket issued.',
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async getEventRoster(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const eventId = req.params.id as string;
+      const roster = await EventService.getEventRoster(eventId, req.user?.userId, req.user?.role);
+      return sendSuccess(res, roster, 'Event attendee roster retrieved.');
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async lookupAttendee(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const eventId = req.params.id as string;
+      const queryText = (req.query.q || req.query.query || '') as string;
+      const attendee = await CheckinService.lookupAttendee(eventId, queryText, req.user?.userId, req.user?.role);
+      return sendSuccess(res, attendee, attendee ? 'Attendee record found.' : 'No matching record.');
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async removeAttendee(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const eventId = req.params.id as string;
+      const targetId = (req.params.attendeeId || req.params.registrationId || req.params.targetId) as string;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+
+      await EventService.removeAttendeeFromEvent(eventId, targetId, userId, userRole);
+      return sendSuccess(res, null, 'Attendee removed from event successfully.');
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async approveRegistration(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const eventId = req.params.id as string;
+      const registrationId = (req.params.registrationId || req.params.attendeeId) as string;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+
+      const result = await EventService.approveAttendeeRegistration(eventId, registrationId, userId, userRole);
+      return sendSuccess(res, result, 'Attendee application approved successfully.');
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async rejectRegistration(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const eventId = req.params.id as string;
+      const registrationId = (req.params.registrationId || req.params.attendeeId) as string;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      const reason = req.body?.reason;
+
+      const result = await EventService.rejectAttendeeRegistration(eventId, registrationId, userId, userRole, reason);
+      return sendSuccess(res, result, 'Attendee application rejected.');
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async bulkApproveRegistrations(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const eventId = req.params.id as string;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      const registrationIds = (req.body?.registrationIds || []) as string[];
+
+      const result = await EventService.bulkApproveRegistrations(eventId, userId, userRole, registrationIds);
+      return sendSuccess(res, result, `Successfully approved ${result.approvedCount} applicant(s).`);
+    } catch (error) {
+      next(error);
+    }
+  },
+};

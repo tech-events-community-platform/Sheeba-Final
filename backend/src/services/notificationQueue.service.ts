@@ -1,39 +1,16 @@
 import { PoolClient } from 'pg';
-import { query, getClient } from '../config/db';
-import { EmailService } from './email.service';
-import { decryptCredential } from '../utils/credential.util';
+import { query } from '../config/db';
+import {
+  EnqueueJobParams,
+  isPermanentFailure,
+  NotificationJobRow,
+  NotificationJobStatus,
+  NotificationJobType,
+  sanitizeErrorMessage,
+} from './notification/queueTypes';
+import { executeSingleJob } from './notification/queueJobExecutor';
 
-export type NotificationJobType =
-  | 'manual_registration_new_user'
-  | 'manual_registration_existing_user';
-
-export type NotificationJobStatus = 'pending' | 'processing' | 'sent' | 'failed' | 'retry';
-
-export interface NotificationJobRow {
-  id: string;
-  registration_id: string | null;
-  recipient_email: string;
-  recipient_name: string | null;
-  job_type: NotificationJobType;
-  payload: Record<string, any>;
-  status: NotificationJobStatus;
-  attempts: number;
-  max_attempts: number;
-  next_run_at: Date;
-  last_error: string | null;
-  locked_at: Date | null;
-  created_at: Date;
-  updated_at: Date;
-}
-
-export interface EnqueueJobParams {
-  registrationId?: string | null;
-  recipientEmail: string;
-  recipientName?: string | null;
-  jobType: NotificationJobType;
-  payload: Record<string, any>;
-  maxAttempts?: number;
-}
+export type { NotificationJobType, NotificationJobStatus, NotificationJobRow, EnqueueJobParams };
 
 export class NotificationQueueService {
   private static workerInterval: NodeJS.Timeout | null = null;
@@ -48,51 +25,9 @@ export class NotificationQueueService {
     return query(text, params);
   }
 
-  /**
-   * Sanitizes any raw exception message to protect credentials, auth tokens, and URLs
-   */
-  public static sanitizeErrorMessage(err: any): string {
-    if (!err) return 'Unknown error occurred during email delivery.';
-    const raw = String(err?.message || err || '');
-    // Strip authorization tokens, reset-password query parameters, or long URLs
-    const sanitized = raw
-      .replace(/token=[a-zA-Z0-9_\-]+/gi, 'token=[REDACTED]')
-      .replace(/api-key=[a-zA-Z0-9_\-]+/gi, 'api-key=[REDACTED]')
-      .replace(/xkeysib-[a-zA-Z0-9_\-]+/gi, '[REDACTED_API_KEY]')
-      .replace(/https?:\/\/[^\s]+/g, '[REDACTED_URL]')
-      .trim();
+  public static sanitizeErrorMessage = sanitizeErrorMessage;
+  public static isPermanentFailure = isPermanentFailure;
 
-    // Bound length to 255 chars
-    return sanitized.length > 255 ? `${sanitized.substring(0, 252)}...` : sanitized;
-  }
-
-  /**
-   * Determines whether an error is permanent (do not retry) or transient (retry with backoff)
-   */
-  public static isPermanentFailure(err: any): boolean {
-    const message = (err?.message || '').toLowerCase();
-    const status = err?.status || err?.statusCode || 0;
-
-    // Bad request or syntax error
-    if (status === 400 || status === 404 || status === 422) return true;
-    if (message.includes('invalid email') || message.includes('malformed') || message.includes('syntax')) {
-      return true;
-    }
-    if (message.includes('not a valid email') || message.includes('does not exist')) {
-      return true;
-    }
-    // Brevo API permanent rejection
-    if (message.includes('unauthorized sender') || message.includes('domain not verified')) {
-      return true;
-    }
-
-    // Default to transient (network timeout, rate limit 429, 5xx server error, ECONNRESET, etc.)
-    return false;
-  }
-
-  /**
-   * Ensure outbox table exists in database
-   */
   public static async ensureTableExists(): Promise<void> {
     if (this.tableEnsured) return;
     try {
@@ -122,10 +57,6 @@ export class NotificationQueueService {
     }
   }
 
-  /**
-   * Enqueue a notification job. Supports passing a transactional client so the job is committed
-   * atomically in the exact same database transaction as the registration.
-   */
   public static async enqueueJob(
     dbClient: PoolClient | { query: typeof query },
     params: EnqueueJobParams
@@ -145,15 +76,8 @@ export class NotificationQueueService {
 
     const insertSql = `
       INSERT INTO notification_outbox (
-        registration_id,
-        recipient_email,
-        recipient_name,
-        job_type,
-        payload,
-        status,
-        attempts,
-        max_attempts,
-        next_run_at
+        registration_id, recipient_email, recipient_name, job_type, payload,
+        status, attempts, max_attempts, next_run_at
       ) VALUES ($1, $2, $3, $4, $5, 'pending', 0, $6, NOW())
       RETURNING *
     `;
@@ -170,10 +94,6 @@ export class NotificationQueueService {
     return res.rows[0];
   }
 
-  /**
-   * Non-blocking trigger called immediately after the registration transaction commits.
-   * Wakes up the worker via setImmediate to deliver the email without waiting.
-   */
   public static triggerAsyncProcessing(): void {
     setImmediate(() => {
       this.processNextBatch().catch((err) => {
@@ -182,9 +102,6 @@ export class NotificationQueueService {
     });
   }
 
-  /**
-   * Claims and processes the next batch of queued jobs using FOR UPDATE SKIP LOCKED
-   */
   public static async processNextBatch(batchSize = 10): Promise<number> {
     if (this.isProcessingBatch) {
       return 0;
@@ -194,7 +111,6 @@ export class NotificationQueueService {
     try {
       await this.ensureTableExists();
 
-      // Atomically claim claimable jobs (pending or retry past due, or expired lock > 5m)
       const claimQuery = `
         WITH claimable AS (
           SELECT id FROM notification_outbox
@@ -221,7 +137,7 @@ export class NotificationQueueService {
       }
 
       for (const job of jobs) {
-        await this.executeSingleJob(job);
+        await executeSingleJob(job, (text, params) => this.runQuery(text, params));
       }
 
       return jobs.length;
@@ -233,155 +149,6 @@ export class NotificationQueueService {
     }
   }
 
-  /**
-   * Executes a single claimed job, dispatching through EmailService and updating lifecycle state
-   */
-  private static async executeSingleJob(job: NotificationJobRow): Promise<void> {
-    const startTime = Date.now();
-    const payload = typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload || {};
-
-    try {
-      console.log(`[NotificationQueue] 🚀 Processing Job ${job.id} (${job.job_type}) for ${job.recipient_email}...`);
-
-      if (job.job_type === 'manual_registration_new_user') {
-        let initialPassword = payload.initialPassword;
-        if (!initialPassword && payload.encryptedInitialPassword) {
-          try {
-            const decrypted = decryptCredential(payload.encryptedInitialPassword);
-            if (decrypted) {
-              initialPassword = decrypted;
-            }
-          } catch (decryptErr) {
-            console.warn(`[NotificationQueue] Failed to decrypt initial password for job ${job.id}:`, decryptErr);
-          }
-        }
-
-        await EmailService.sendManualRegistrationNewUserEmail({
-          toEmail: payload.toEmail || job.recipient_email,
-          fullName: payload.fullName || job.recipient_name || '',
-          eventTitle: payload.eventTitle || '',
-          initialPassword: initialPassword || undefined,
-          passwordSetupLink: payload.passwordSetupLink || undefined,
-          ticketCode: payload.ticketCode,
-          qrDataUrl: payload.qrDataUrl,
-          isPaymentPending: payload.isPaymentPending,
-          eventId: payload.eventId,
-        });
-      } else if (job.job_type === 'manual_registration_existing_user') {
-        await EmailService.sendManualRegistrationExistingUserEmail({
-          toEmail: payload.toEmail || job.recipient_email,
-          fullName: payload.fullName || job.recipient_name || '',
-          eventTitle: payload.eventTitle || '',
-          ticketCode: payload.ticketCode,
-          qrDataUrl: payload.qrDataUrl,
-          isPaymentPending: payload.isPaymentPending,
-          eventId: payload.eventId,
-        });
-      } else {
-        throw new Error(`Unsupported notification job type: ${job.job_type}`);
-      }
-
-      const elapsedMs = Date.now() - startTime;
-      console.log(`[NotificationQueue] ✅ Job ${job.id} dispatched successfully in ${elapsedMs}ms.`);
-
-      // Sanitize temporary credential material upon successful delivery
-      const sanitizedPayload = { ...payload };
-      delete sanitizedPayload.encryptedInitialPassword;
-      delete sanitizedPayload.initialPassword;
-
-      // Mark outbox job as sent and purge credentials from storage
-      await this.runQuery(
-        `UPDATE notification_outbox
-         SET status = 'sent',
-             locked_at = NULL,
-             last_error = NULL,
-             payload = $1,
-             updated_at = NOW()
-         WHERE id = $2`,
-        [JSON.stringify(sanitizedPayload), job.id]
-      );
-
-      // Update associated registration record if present
-      if (job.registration_id) {
-        await this.runQuery(
-          `UPDATE registrations
-           SET notification_status = 'sent',
-               notification_sent_at = NOW(),
-               notification_error = NULL
-           WHERE id = $1`,
-          [job.registration_id]
-        );
-      }
-    } catch (deliveryErr: any) {
-      const elapsedMs = Date.now() - startTime;
-      const sanitizedError = this.sanitizeErrorMessage(deliveryErr);
-      const isPermanent = this.isPermanentFailure(deliveryErr);
-      const nextAttempt = job.attempts + 1;
-      const hasExceededAttempts = nextAttempt >= job.max_attempts;
-
-      console.warn(
-        `[NotificationQueue] ⚠️ Job ${job.id} failed after ${elapsedMs}ms (attempt ${nextAttempt}/${job.max_attempts}). Permanent: ${isPermanent}. Error: ${sanitizedError}`
-      );
-
-      if (isPermanent || hasExceededAttempts) {
-        // Permanently failed: wipe temporary credential material from storage
-        const sanitizedPayload = { ...payload };
-        delete sanitizedPayload.encryptedInitialPassword;
-        delete sanitizedPayload.initialPassword;
-
-        await this.runQuery(
-          `UPDATE notification_outbox
-           SET status = 'failed',
-               attempts = attempts + 1,
-               locked_at = NULL,
-               last_error = $1,
-               payload = $2,
-               updated_at = NOW()
-           WHERE id = $3`,
-          [sanitizedError, JSON.stringify(sanitizedPayload), job.id]
-        );
-
-        if (job.registration_id) {
-          await this.runQuery(
-            `UPDATE registrations
-             SET notification_status = 'failed',
-                 notification_error = $1
-             WHERE id = $2`,
-            [sanitizedError, job.registration_id]
-          );
-        }
-      } else {
-        // Schedule bounded exponential retry: min 10s, max 300s (e.g. 20s, 40s, 80s, 160s, 300s)
-        const backoffSeconds = Math.min(300, Math.max(10, Math.pow(2, nextAttempt) * 10));
-
-        await this.runQuery(
-          `UPDATE notification_outbox
-           SET status = 'retry',
-               attempts = attempts + 1,
-               next_run_at = NOW() + ($1 || ' seconds')::INTERVAL,
-               locked_at = NULL,
-               last_error = $2,
-               updated_at = NOW()
-           WHERE id = $3`,
-          [backoffSeconds, sanitizedError, job.id]
-        );
-
-        if (job.registration_id) {
-          await this.runQuery(
-            `UPDATE registrations
-             SET notification_status = 'pending',
-                 notification_error = $1
-             WHERE id = $2`,
-            [`Retrying (${nextAttempt}/${job.max_attempts}): ${sanitizedError}`, job.registration_id]
-          );
-        }
-      }
-    }
-  }
-
-  /**
-   * Recovers stranded jobs after a process crash/restart
-   */
   public static async recoverStaleJobs(): Promise<number> {
     try {
       await this.ensureTableExists();
@@ -404,18 +171,12 @@ export class NotificationQueueService {
     }
   }
 
-  /**
-   * Starts periodic polling worker for retries and crash recovery
-   */
   public static startQueueWorker(intervalMs = 15000): void {
     if (this.workerInterval) return;
-
-    // Do not start persistent interval in test mode
     if (process.env.NODE_ENV === 'test') return;
 
     console.log(`[NotificationQueue] 🚀 Background Email Queue Worker started (polling every ${intervalMs / 1000}s).`);
 
-    // Recover stale jobs immediately on startup
     this.recoverStaleJobs()
       .then(() => this.processNextBatch())
       .catch(() => {});
@@ -426,15 +187,11 @@ export class NotificationQueueService {
       });
     }, intervalMs);
 
-    // Ensure worker doesn't block node process exit
     if (this.workerInterval.unref) {
       this.workerInterval.unref();
     }
   }
 
-  /**
-   * Stops periodic polling worker
-   */
   public static stopQueueWorker(): void {
     if (this.workerInterval) {
       clearInterval(this.workerInterval);

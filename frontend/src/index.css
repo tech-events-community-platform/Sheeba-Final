@@ -98,7 +98,28 @@ body.home-page::-webkit-scrollbar {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 10mm 12mm 12mm 12mm;
+    margin: 11mm 12mm 13mm 12mm;
+
+    @top-left {
+      content: "SHEEBA EVENT IMPACT REPORT";
+      font-size: 7pt;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #756366;
+    }
+
+    @bottom-left {
+      content: "Verified Platform Telemetry & Evidence Summary";
+      font-size: 7pt;
+      color: #756366;
+    }
+
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-size: 7.5pt;
+      font-weight: 700;
+      color: #2D1F23;
+    }
   }
 
   /* Universal print color fidelity: ensure browsers print background colors, fills, and gradients */
@@ -159,7 +180,7 @@ body.home-page::-webkit-scrollbar {
     visibility: hidden !important;
   }
 
-  /* Official Event Impact Report print rules */
+  /* Universal 6-8 page A4 Official Event Impact Report print rules */
   .sheeba-report-page {
     display: block !important;
     width: 100% !important;
@@ -167,12 +188,15 @@ body.home-page::-webkit-scrollbar {
     margin: 0 !important;
     padding: 0 !important;
     color: #2D1F23 !important;
+    font-size: 9pt !important;
+    line-height: 1.38 !important;
   }
 
+  /* Let outer 15 sections flow across pages naturally without leaving large half-blank gaps */
   .sheeba-report-section {
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
-    margin-bottom: 1.25rem !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+    margin-bottom: 6pt !important;
   }
 
   .sheeba-report-card {
@@ -183,5 +207,19 @@ body.home-page::-webkit-scrollbar {
   .sheeba-report-heading {
     page-break-after: avoid !important;
     break-after: avoid !important;
+  }
+
+  .sheeba-report-page table {
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
+
+  .sheeba-report-page thead {
+    display: table-header-group !important;
+  }
+
+  .sheeba-report-page tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 }

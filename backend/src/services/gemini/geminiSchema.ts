@@ -1,0 +1,171 @@
+export const REPORT_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  required: [
+    'executiveSummary',
+    'eventBackground',
+    'objectives',
+    'deliveryNarrative',
+    'audienceOverview',
+    'experienceNarrative',
+    'organizationsNarrative',
+    'interestsNarrative',
+    'motivationNarrative',
+    'engagementNarrative',
+    'communityFindings',
+    'attendeeVoice',
+    'audienceDeepAnalysis',
+    'performanceAnalysis',
+    'keyFindings',
+    'structuredRecommendations',
+    'partnerImpactSummary',
+    'strategicConclusion',
+    'institutionalStructure',
+  ],
+  properties: {
+    executiveSummary: { type: 'STRING' },
+    eventBackground: { type: 'STRING' },
+    objectives: { type: 'STRING' },
+    deliveryNarrative: { type: 'STRING' },
+    audienceOverview: { type: 'STRING' },
+    experienceNarrative: { type: 'STRING' },
+    organizationsNarrative: { type: 'STRING' },
+    interestsNarrative: { type: 'STRING' },
+    motivationNarrative: { type: 'STRING' },
+    engagementNarrative: { type: 'STRING' },
+    communityFindings: { type: 'STRING' },
+    attendeeVoice: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        required: ['quote', 'theme', 'explanation'],
+        properties: {
+          quote: { type: 'STRING' },
+          theme: { type: 'STRING' },
+          explanation: { type: 'STRING' },
+        },
+      },
+    },
+    audienceDeepAnalysis: {
+      type: 'OBJECT',
+      required: ['profile', 'keyThemes', 'emergingInterests', 'communityOpportunities'],
+      properties: {
+        profile: { type: 'STRING' },
+        keyThemes: { type: 'STRING' },
+        emergingInterests: { type: 'STRING' },
+        communityOpportunities: { type: 'STRING' },
+      },
+    },
+    performanceAnalysis: { type: 'STRING' },
+    keyFindings: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        required: ['title', 'evidence'],
+        properties: {
+          title: { type: 'STRING' },
+          evidence: { type: 'STRING' },
+        },
+      },
+    },
+    structuredRecommendations: {
+      type: 'OBJECT',
+      required: ['futureProgramming', 'mentorship', 'communityDevelopment'],
+      properties: {
+        futureProgramming: { type: 'STRING' },
+        mentorship: { type: 'STRING' },
+        communityDevelopment: { type: 'STRING' },
+      },
+    },
+    partnerImpactSummary: { type: 'STRING' },
+    strategicConclusion: { type: 'STRING' },
+    institutionalStructure: {
+      type: 'OBJECT',
+      properties: {
+        eventTheme: { type: 'STRING' },
+        eventFormat: { type: 'STRING' },
+        intendedAudience: { type: 'STRING' },
+        strategicRelevance: { type: 'STRING' },
+        majorHighlights: { type: 'ARRAY', items: { type: 'STRING' } },
+        overallImpactAssessment: { type: 'STRING' },
+        programDelivery: {
+          type: 'OBJECT',
+          properties: {
+            overview: { type: 'STRING' },
+            agendaItems: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                required: ['time', 'session', 'speakerOrFacilitator'],
+                properties: {
+                  time: { type: 'STRING' },
+                  session: { type: 'STRING' },
+                  speakerOrFacilitator: { type: 'STRING' },
+                },
+              },
+            },
+            speakersAndFacilitators: { type: 'ARRAY', items: { type: 'STRING' } },
+            activitiesHighlights: { type: 'ARRAY', items: { type: 'STRING' } },
+            operationalDelivery: { type: 'STRING' },
+            deliveryAssessment: { type: 'STRING' },
+          },
+        },
+        feedbackAnalysis: {
+          type: 'OBJECT',
+          properties: {
+            overview: { type: 'STRING' },
+            positiveThemes: { type: 'ARRAY', items: { type: 'STRING' } },
+            areasForImprovement: { type: 'ARRAY', items: { type: 'STRING' } },
+            assessment: { type: 'STRING' },
+          },
+        },
+        aiInsights: {
+          type: 'OBJECT',
+          properties: {
+            profileAnalysis: { type: 'STRING' },
+            sectorInsights: { type: 'STRING' },
+            thematicAnalysis: { type: 'STRING' },
+            participationPatterns: { type: 'STRING' },
+            communityOpportunities: { type: 'STRING' },
+            analyticalLimitations: { type: 'STRING' },
+          },
+        },
+        findingsStructured: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            required: ['title', 'metricOrEvidence', 'significance'],
+            properties: {
+              title: { type: 'STRING' },
+              metricOrEvidence: { type: 'STRING' },
+              significance: { type: 'STRING' },
+            },
+          },
+        },
+        priorityActionPlan: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            required: ['action', 'supportingFinding', 'priority', 'timeframe'],
+            properties: {
+              action: { type: 'STRING' },
+              supportingFinding: { type: 'STRING' },
+              priority: { type: 'STRING' },
+              timeframe: { type: 'STRING' },
+            },
+          },
+        },
+        conclusionStructured: {
+          type: 'OBJECT',
+          properties: {
+            overallAssessment: { type: 'STRING' },
+            achievementAgainstObjectives: { type: 'STRING' },
+            institutionalSignificance: { type: 'STRING' },
+            keyStrengths: { type: 'ARRAY', items: { type: 'STRING' } },
+            areasForImprovement: { type: 'ARRAY', items: { type: 'STRING' } },
+            forwardStrategy: { type: 'STRING' },
+          },
+        },
+      },
+    },
+  },
+};

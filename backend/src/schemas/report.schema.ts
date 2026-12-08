@@ -83,6 +83,7 @@ export const aiNarrativeUpdateSchema = z.object({
   audienceDeepAnalysis: audienceDeepAnalysisSchema.optional(),
   keyFindings: z.array(keyFindingItemSchema).optional(),
   structuredRecommendations: structuredRecommendationsSchema.optional(),
+  institutionalStructure: z.record(z.string(), z.any()).optional(),
 });
 
 export type AiNarrativeUpdateInput = z.infer<typeof aiNarrativeUpdateSchema>;
