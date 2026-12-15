@@ -13,6 +13,7 @@ interface Props {
   submitted: boolean;
   loading: boolean;
   errorMessage: string | null;
+  submitLabel?: string;
   onSubmit: (e: React.FormEvent) => void;
   onReset: () => void;
 }
@@ -23,6 +24,7 @@ export const ContactFormCard: React.FC<Props> = ({
   submitted,
   loading,
   errorMessage,
+  submitLabel = 'Send Message',
   onSubmit,
   onReset,
 }) => (
@@ -107,7 +109,7 @@ export const ContactFormCard: React.FC<Props> = ({
               </>
             ) : (
               <>
-                <span>Send Message</span>
+                <span>{submitLabel}</span>
                 <Send className="w-4 h-4 text-[#FFA686]" />
               </>
             )}

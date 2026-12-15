@@ -1,42 +1,29 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { ZoomIn } from 'lucide-react';
+import { DEFAULT_LANDING_CONTENT } from '../../config/landingDefaults';
+import type { SelectedEventsSectionContent } from '../../types/landing';
 import FadeIn from '../FadeIn';
 import { SelectedEventLightbox, type PortfolioEvent } from './SelectedEventLightbox';
 
-const FEATURED_EVENTS: PortfolioEvent[] = [
-  {
-    image: '/mint.webp',
-    images: ['/mint.webp'],
-    category: 'INSTITUTIONAL EVENTS',
-    title: 'MInT',
-    description:
-      'Organizing the celebration of MInT’s 50 year milestone, bringing people together to mark five decades of achievement.',
-    imagePosition: 'object-[center_42%]',
-  },
-  {
-    image: '/hackathon.webp',
-    images: ['/hackathon.webp'],
-    category: 'TECHNOLOGY & INNOVATION',
-    title: 'IS Hub × Vision Vertex',
-    description:
-      'A hackathon bringing university students together to design and build innovative agentic AI solutions.',
-    imagePosition: 'object-center',
-  },
-  {
-    image: '/entena.webp',
-    images: ['/entena.webp'],
-    category: 'COMMUNITY & SOCIAL IMPACT',
-    title: 'Her Space',
-    description:
-      'A monthly fundraising social gathering initiative supporting homeless children and women.',
-    imagePosition: 'object-[center_65%]',
-  },
-];
+interface SelectedEventsSectionProps {
+  content?: SelectedEventsSectionContent;
+}
 
-export const SelectedEventsSection: React.FC = () => {
+export const SelectedEventsSection: React.FC<SelectedEventsSectionProps> = ({
+  content = DEFAULT_LANDING_CONTENT.selectedEvents,
+}) => {
   const [activeEvent, setActiveEvent] = useState<PortfolioEvent | null>(null);
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const triggerRef = useRef<HTMLElement | null>(null);
+
+  const featuredEvents: PortfolioEvent[] = content.items.map((item) => ({
+    image: item.imageUrl,
+    images: item.images.length > 0 ? item.images : [item.imageUrl],
+    category: item.category,
+    title: item.title,
+    description: item.description,
+    imagePosition: item.imagePosition || 'object-center',
+  }));
 
   const openLightbox = (event: PortfolioEvent, imageIndex = 0, eventTarget?: HTMLElement) => {
     triggerRef.current = eventTarget || (document.activeElement as HTMLElement);
@@ -65,21 +52,21 @@ export const SelectedEventsSection: React.FC = () => {
             id="selected-events-heading"
             className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#2D1F23] tracking-tight"
           >
-            Events We&apos;ve Brought to Life
+            {content.heading}
           </h2>
           <p className="text-sm sm:text-base text-[#2D1F23]/80 leading-relaxed font-medium">
-            From institutional milestones to community initiatives and emerging technology, we help bring meaningful events to life through thoughtful organization and execution.
+            {content.subtitle}
           </p>
         </div>
       </FadeIn>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-        {FEATURED_EVENTS.map((event, index) => (
+        {featuredEvents.map((event, index) => (
           <FadeIn
-            key={event.title}
+            key={content.items[index]?.id || event.title}
             direction="up"
             delay={index * 120}
-            className={`h-full ${index === 2
+            className={`h-full ${index === 2 && featuredEvents.length === 3
               ? 'md:col-span-2 md:max-w-md md:mx-auto lg:col-span-1 lg:max-w-none w-full'
               : 'w-full'
             }`}
@@ -102,7 +89,7 @@ export const SelectedEventsSection: React.FC = () => {
                 <div className="absolute inset-0 bg-[#2D1F23]/15 opacity-0 group-hover/img:opacity-100 group-focus/img:opacity-100 transition-opacity duration-300 flex items-center justify-center pointer-events-none">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-white text-xs font-medium shadow-sm transform translate-y-1 group-hover/img:translate-y-0 group-focus/img:translate-y-0 transition-transform duration-300 motion-reduce:transform-none">
                     <ZoomIn className="w-3.5 h-3.5 text-white/90" />
-                    <span>View Photo</span>
+                    <span>{content.viewPhotoLabel}</span>
                   </span>
                 </div>
               </button>

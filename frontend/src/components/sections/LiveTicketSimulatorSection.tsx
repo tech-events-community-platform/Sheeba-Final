@@ -1,19 +1,27 @@
 import React, { useState } from 'react';
 import { Briefcase, RefreshCw, Ticket, User, Zap } from 'lucide-react';
+import { DEFAULT_LANDING_CONTENT } from '../../config/landingDefaults';
+import type { SimulatorSectionContent } from '../../types/landing';
 import FadeIn from '../FadeIn';
 import { SimulatorTicketPreview } from './SimulatorTicketPreview';
 import { SimulatorDashboardPreview } from './SimulatorDashboardPreview';
 
-export const LiveTicketSimulatorSection: React.FC = () => {
+interface LiveTicketSimulatorSectionProps {
+  content?: SimulatorSectionContent;
+}
+
+export const LiveTicketSimulatorSection: React.FC<LiveTicketSimulatorSectionProps> = ({
+  content = DEFAULT_LANDING_CONTENT.simulator,
+}) => {
   const [attendeeName, setAttendeeName] = useState('');
   const [jobTitle, setJobTitle] = useState('');
   const [hasSimulated, setHasSimulated] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
 
   const canSimulate = attendeeName.trim().length > 0 && jobTitle.trim().length > 0;
-  const eventName = 'Sheeba Annual Summit 2026';
-  const eventDate = 'Saturday, Nov 14, 2026 • 09:00 AM';
-  const eventVenue = 'Millennium Hall, Addis Ababa';
+  const eventName = content.sampleEventName;
+  const eventDate = content.sampleEventDate;
+  const eventVenue = content.sampleEventVenue;
 
   const cleanName = attendeeName.trim();
   const passCode = `SHB-${(cleanName.replace(/\s+/g, '').slice(0, 3) || 'USR').toUpperCase()}-8921`;
@@ -33,10 +41,10 @@ export const LiveTicketSimulatorSection: React.FC = () => {
       <FadeIn direction="up">
         <div className="text-center space-y-3 max-w-3xl mx-auto">
           <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#2D1F23] tracking-tight">
-            Your sample ticket and badge
+            {content.heading}
           </h2>
           <p className="text-sm sm:text-base text-[#2D1F23] leading-relaxed font-medium">
-            Simulate a live ticket and badge to see what your dashboard looks like.
+            {content.subtitle}
           </p>
         </div>
       </FadeIn>
@@ -58,7 +66,7 @@ export const LiveTicketSimulatorSection: React.FC = () => {
                 type="text"
                 value={attendeeName}
                 onChange={(e) => setAttendeeName(e.target.value)}
-                placeholder="Write your name"
+                placeholder={content.namePlaceholder}
                 className="w-full pl-10 pr-4 py-2.5 bg-stone-50 border border-gray-200 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold text-[#2D1F23] placeholder:text-gray-400 placeholder:font-normal focus:border-[#63474D] focus:bg-white outline-none transition-all"
               />
             </div>
@@ -71,7 +79,7 @@ export const LiveTicketSimulatorSection: React.FC = () => {
                 type="text"
                 value={jobTitle}
                 onChange={(e) => setJobTitle(e.target.value)}
-                placeholder="Write your profession"
+                placeholder={content.rolePlaceholder}
                 className="w-full pl-10 pr-4 py-2.5 bg-stone-50 border border-gray-200 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold text-[#2D1F23] placeholder:text-gray-400 placeholder:font-normal focus:border-[#63474D] focus:bg-white outline-none transition-all"
               />
             </div>
@@ -84,12 +92,12 @@ export const LiveTicketSimulatorSection: React.FC = () => {
               {isSimulating ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin text-[#FFA686]" />
-                  <span>Simulating...</span>
+                  <span>{content.simulatingLabel}</span>
                 </>
               ) : (
                 <>
                   <Zap className="w-4 h-4 text-[#FFA686]" />
-                  <span>Simulate</span>
+                  <span>{content.buttonLabel}</span>
                 </>
               )}
             </button>
@@ -103,9 +111,9 @@ export const LiveTicketSimulatorSection: React.FC = () => {
             <div className="w-12 h-12 mx-auto rounded-full bg-[#63474D]/10 flex items-center justify-center text-[#63474D]">
               <Ticket className="w-6 h-6" />
             </div>
-            <h3 className="font-serif font-bold text-lg text-[#2D1F23]">Interactive Preview Ready</h3>
+            <h3 className="font-serif font-bold text-lg text-[#2D1F23]">{content.readyTitle}</h3>
             <p className="text-xs sm:text-sm text-[#2D1F23]/80 font-medium max-w-md mx-auto">
-              Enter your name and profession above, then click <span className="font-bold text-[#63474D]">&apos;Simulate&apos;</span> to reveal your compact ticket pass and verified badge dashboard.
+              {content.readyDescription}
             </p>
           </div>
         </FadeIn>
@@ -126,6 +134,7 @@ export const LiveTicketSimulatorSection: React.FC = () => {
               attendeeName={attendeeName}
               jobTitle={jobTitle}
               passCode={passCode}
+              badgeImageUrl={content.badgeImageUrl}
             />
           </div>
         </FadeIn>

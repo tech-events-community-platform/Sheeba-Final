@@ -24,9 +24,11 @@ import { reportsApi } from './api/reports.api';
 import { searchApi, userAccountApi, usersApi } from './api/account.api';
 import { adminUsersApi } from './api/admin.users.api';
 import { adminModerationApi } from './api/admin.moderation.api';
+import { adminLandingApi } from './api/admin.landing.api';
 import { exhibitorsOrganizerApi } from './api/exhibitors.organizer.api';
 import { exhibitorsPortalApi } from './api/exhibitors.portal.api';
 import { contactApi, recycleBinApi, reviewsApi } from './api/community.api';
+import { landingApi } from './api/landing.api';
 
 export const api = {
   auth: authCoreApi,
@@ -53,6 +55,7 @@ export const api = {
   admin: {
     ...adminUsersApi,
     ...adminModerationApi,
+    ...adminLandingApi,
   },
   exhibitors: {
     ...exhibitorsOrganizerApi,
@@ -62,4 +65,5 @@ export const api = {
   reviews: reviewsApi,
   users: usersApi,
   recycleBin: recycleBinApi,
+  landing: landingApi,
 };

@@ -1,22 +1,28 @@
 import React, { useState } from 'react';
 import { Check, Clock, Copy, Mail, MapPin } from 'lucide-react';
+import { DEFAULT_LANDING_CONTENT } from '../../config/landingDefaults';
 import { submitContactMessage } from '../../services/api';
+import type { ContactSectionContent } from '../../types/landing';
 import FadeIn from '../FadeIn';
 import { ContactFormCard } from './ContactFormCard';
 
 interface ContactUsSectionProps {
   id?: string;
   isStandalone?: boolean;
+  content?: ContactSectionContent;
 }
 
-export const ContactUsSection: React.FC<ContactUsSectionProps> = ({ id = 'contact' }) => {
+export const ContactUsSection: React.FC<ContactUsSectionProps> = ({
+  id = 'contact',
+  content = DEFAULT_LANDING_CONTENT.contact,
+}) => {
   const [formData, setFormData] = useState({ name: '', email: '', message: '' });
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
-  const teamEmail = 'sheebanet.events@gmail.com';
+  const teamEmail = content.teamEmail;
 
   const handleCopyEmail = () => {
     navigator.clipboard.writeText(teamEmail);
@@ -71,10 +77,10 @@ export const ContactUsSection: React.FC<ContactUsSectionProps> = ({ id = 'contac
       <FadeIn direction="up">
         <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12 space-y-3">
           <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#2D1F23] tracking-tight">
-            Have questions? <span className="text-[#63474D]">We&apos;d love to hear from you.</span>
+            {content.headingLead} <span className="text-[#63474D]">{content.headingHighlight}</span>
           </h2>
           <p className="text-sm sm:text-base text-gray-600 max-w-2xl mx-auto leading-relaxed">
-            Whether you are organizing a gathering, sponsoring an event, or exploring verifiable badges—our team in Addis Ababa is ready to help.
+            {content.subtitle}
           </p>
         </div>
 
@@ -83,10 +89,10 @@ export const ContactUsSection: React.FC<ContactUsSectionProps> = ({ id = 'contac
             <div className="lg:col-span-5 space-y-6">
               <div className="space-y-2">
                 <h3 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D1F23]">
-                  Direct Communication
+                  {content.cardTitle}
                 </h3>
                 <p className="text-sm text-[#756366] leading-relaxed">
-                  Messages are sent directly to the Sheeba team. You will receive a personal response to your question.
+                  {content.cardDescription}
                 </p>
               </div>
 
@@ -94,7 +100,7 @@ export const ContactUsSection: React.FC<ContactUsSectionProps> = ({ id = 'contac
                 <div className="flex items-center justify-between text-xs text-[#756366]">
                   <span className="flex items-center gap-1.5 font-semibold text-[#63474D]">
                     <Mail className="w-3.5 h-3.5 text-[#FFA686]" />
-                    <span>Official Team Email</span>
+                    <span>{content.emailLabel}</span>
                   </span>
                   <button
                     type="button"
@@ -127,16 +133,16 @@ export const ContactUsSection: React.FC<ContactUsSectionProps> = ({ id = 'contac
                 <div className="flex items-start gap-3">
                   <Clock className="w-4 h-4 text-[#63474D] shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-semibold text-[#2D1F23]">Response Guarantee</p>
-                    <p className="text-xs text-[#756366]">We reply within 24 to 48 business hours.</p>
+                    <p className="font-semibold text-[#2D1F23]">{content.responseTitle}</p>
+                    <p className="text-xs text-[#756366]">{content.responseDescription}</p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
                   <MapPin className="w-4 h-4 text-[#63474D] shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-semibold text-[#2D1F23]">Addis Ababa, Ethiopia</p>
-                    <p className="text-xs text-[#756366]">Serving Ethiopian event organizers and attendees.</p>
+                    <p className="font-semibold text-[#2D1F23]">{content.locationTitle}</p>
+                    <p className="text-xs text-[#756366]">{content.locationDescription}</p>
                   </div>
                 </div>
               </div>
@@ -148,6 +154,7 @@ export const ContactUsSection: React.FC<ContactUsSectionProps> = ({ id = 'contac
               submitted={submitted}
               loading={loading}
               errorMessage={errorMessage}
+              submitLabel={content.submitLabel}
               onSubmit={handleSubmit}
               onReset={handleReset}
             />

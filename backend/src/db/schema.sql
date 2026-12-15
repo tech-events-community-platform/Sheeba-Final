@@ -779,3 +779,39 @@ LEFT JOIN (
 ) e_cnt ON u.id = e_cnt.organizer_id
 WHERE (u.role = 'organizer' OR u.is_organizer = TRUE) AND u.deleted_at IS NULL
 ON CONFLICT (organizer_id) DO NOTHING;
+
+-- =========================================================================
+-- Dynamic Landing Page Management (Draft/Published Content & Version History)
+-- =========================================================================
+
+CREATE TABLE IF NOT EXISTS landing_page_configs (
+    page_key VARCHAR(50) PRIMARY KEY DEFAULT 'home',
+    draft_content JSONB NOT NULL,
+    published_content JSONB NOT NULL,
+    baseline_content JSONB NOT NULL,
+    published_version_number INTEGER NOT NULL DEFAULT 1 CHECK (published_version_number >= 1),
+    has_unpublished_changes BOOLEAN NOT NULL DEFAULT FALSE,
+    draft_updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    draft_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    published_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS landing_page_versions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    page_key VARCHAR(50) NOT NULL DEFAULT 'home' REFERENCES landing_page_configs(page_key) ON DELETE CASCADE,
+    version_number INTEGER NOT NULL CHECK (version_number >= 1),
+    action_type VARCHAR(30) NOT NULL CHECK (action_type IN ('baseline', 'publish', 'restore_baseline', 'rollback')),
+    content JSONB NOT NULL,
+    change_summary TEXT,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_by_name VARCHAR(255),
+    created_by_email VARCHAR(255),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT unique_landing_page_version UNIQUE (page_key, version_number)
+);
+
+CREATE INDEX IF NOT EXISTS idx_landing_page_versions_page_created
+    ON landing_page_versions(page_key, created_at DESC);

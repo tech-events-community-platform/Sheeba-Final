@@ -16,6 +16,7 @@ import {
   Building2,
   Key,
   CreditCard,
+  Globe,
 } from 'lucide-react';
 
 export const AdminSidebar: React.FC = () => {
@@ -43,6 +44,7 @@ export const AdminSidebar: React.FC = () => {
     { label: 'Activity & Audit', path: '/admin?tab=activity', icon: Activity },
     { label: 'Sponsorship Applications', path: '/admin/sponsorship-applications', icon: HandCoins },
     { label: 'Content Moderation', path: '/admin/moderation', icon: ShieldAlert },
+    { label: 'Landing Page', path: '/admin/landing', icon: Globe },
     { label: 'Recycle Bin', path: '/admin/recycle-bin', icon: Trash2 },
     { label: 'Admin Profile', path: '/admin/profile', icon: User },
   ];

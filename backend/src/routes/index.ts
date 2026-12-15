@@ -15,6 +15,7 @@ import reviewRoutes from './review.routes';
 import exhibitorRoutes from './exhibitor.routes';
 import recycleBinRoutes from './recycleBin.routes';
 import scannerRoutes from './scanner.routes';
+import landingRoutes from './landing.routes';
 
 const router = Router();
 
@@ -45,6 +46,7 @@ router.use('/reviews', reviewRoutes);
 router.use('/exhibitors', exhibitorRoutes);
 router.use('/recycle-bin', recycleBinRoutes);
 router.use('/scanner', scannerRoutes);
+router.use('/landing', landingRoutes);
 
 export default router;
 

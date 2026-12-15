@@ -1,95 +1,81 @@
 import React from 'react';
 import FadeIn from '../FadeIn';
 import { ArrowRight, QrCode, ShieldCheck, Award, CheckCircle2, Zap } from 'lucide-react';
+import { DEFAULT_LANDING_CONTENT } from '../../config/landingDefaults';
+import type { HowItWorksSectionContent } from '../../types/landing';
 
-export const HowItWorksSection: React.FC = () => {
-  const steps = [
-    {
-      step: '01',
-      title: 'Publish or Pitch',
-      subtitle: 'Create & Discover',
-      desc: 'Organizers publish live events or pitch upcoming concepts to verified sponsors. Attendees register in one click to get digital passes.',
-      screenHeader: 'sheeba.et/events/create',
-      badgeText: 'Registration & Pitch',
-      mockContent: (
-        <div className="space-y-2 text-left">
-          <div className="flex items-center justify-between text-[10px] text-gray-500 font-mono">
-            <span>Pass #SHB-2026</span>
-            <span className="text-emerald-700 font-bold">OPEN</span>
+const STEP_MOCK_TEMPLATES = [
+  (
+    <div className="space-y-2 text-left">
+      <div className="flex items-center justify-between text-[10px] text-gray-500 font-mono">
+        <span>Pass #SHB-2026</span>
+        <span className="text-emerald-700 font-bold">OPEN</span>
+      </div>
+      <div className="p-2.5 bg-[#FAF7F5] rounded-xl border border-gray-200/80 space-y-1">
+        <p className="font-serif font-bold text-xs text-gray-900 truncate">Sheeba Annual Summit</p>
+        <p className="text-[10px] text-gray-500">Millennium Hall • Nov 2026</p>
+      </div>
+      <div className="flex items-center justify-between pt-1">
+        <span className="text-[10px] bg-[#FFA686]/20 text-[#63474D] font-bold px-2 py-0.5 rounded-full">
+          Sponsor Funded
+        </span>
+        <span className="text-[10px] text-emerald-800 font-bold flex items-center gap-1">
+          <CheckCircle2 className="w-3 h-3 text-emerald-700" />
+          Live Pass
+        </span>
+      </div>
+    </div>
+  ),
+  (
+    <div className="space-y-2 text-center">
+      <div className="flex items-center justify-between text-[10px] text-gray-500 font-mono text-left">
+        <span>Scanner: Camera 01</span>
+        <span className="text-emerald-700 font-bold">&lt; 0.5s</span>
+      </div>
+      <div className="p-2 bg-[#2D1F23] rounded-xl border border-[#FFA686]/30 text-white flex items-center justify-center gap-2.5 shadow-xs">
+        <QrCode className="w-8 h-8 text-[#FFA686] shrink-0" />
+        <div className="text-left min-w-0">
+          <div className="flex items-center gap-1 text-[10px] font-bold text-emerald-400">
+            <Zap className="w-3 h-3 text-emerald-400 animate-pulse" />
+            <span>Verified Entry</span>
           </div>
-          <div className="p-2.5 bg-[#FAF7F5] rounded-xl border border-gray-200/80 space-y-1">
-            <p className="font-serif font-bold text-xs text-gray-900 truncate">Sheeba Annual Summit</p>
-            <p className="text-[10px] text-gray-500">Millennium Hall • Nov 2026</p>
-          </div>
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-[10px] bg-[#FFA686]/20 text-[#63474D] font-bold px-2 py-0.5 rounded-full">
-              Sponsor Funded
-            </span>
-            <span className="text-[10px] text-emerald-800 font-bold flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3 text-emerald-700" />
-              Live Pass
-            </span>
-          </div>
+          <p className="text-[10px] text-white/80 truncate">Sara Tesfaye</p>
         </div>
-      ),
-    },
-    {
-      step: '02',
-      title: 'Scan at the Door',
-      subtitle: 'Instant Door Check-In',
-      desc: 'Attendees present dynamic QR passes at venue entry. Staff verify tickets in under 0.5 seconds with any camera phone. Zero duplicate entries.',
-      screenHeader: 'sheeba.et/organizer/scanner',
-      badgeText: 'Dynamic QR Scanner',
-      mockContent: (
-        <div className="space-y-2 text-center">
-          <div className="flex items-center justify-between text-[10px] text-gray-500 font-mono text-left">
-            <span>Scanner: Camera 01</span>
-            <span className="text-emerald-700 font-bold">&lt; 0.5s</span>
-          </div>
-          <div className="p-2 bg-[#2D1F23] rounded-xl border border-[#FFA686]/30 text-white flex items-center justify-center gap-2.5 shadow-xs">
-            <QrCode className="w-8 h-8 text-[#FFA686] shrink-0" />
-            <div className="text-left min-w-0">
-              <div className="flex items-center gap-1 text-[10px] font-bold text-emerald-400">
-                <Zap className="w-3 h-3 text-emerald-400 animate-pulse" />
-                <span>Verified Entry</span>
-              </div>
-              <p className="text-[10px] text-white/80 truncate">Sara Tesfaye</p>
-            </div>
-          </div>
-          <p className="text-[9px] text-gray-500 font-mono">Dynamic Signed Token Auth</p>
+      </div>
+      <p className="text-[9px] text-gray-500 font-mono">Dynamic Signed Token Auth</p>
+    </div>
+  ),
+  (
+    <div className="space-y-2 text-left">
+      <div className="flex items-center justify-between text-[10px] text-gray-500 font-mono">
+        <span>Credential ID: #BADGE-91</span>
+        <span className="text-emerald-700 font-bold">ISSUED</span>
+      </div>
+      <div className="p-2 bg-gradient-to-r from-emerald-50 to-stone-50 rounded-xl border border-emerald-200/80 flex items-center gap-2.5">
+        <div className="w-7 h-7 rounded-lg bg-[#63474D] text-[#FFA686] flex items-center justify-center shrink-0">
+          <Award className="w-4 h-4" />
         </div>
-      ),
-    },
-    {
-      step: '03',
-      title: 'Proof & Pledges',
-      subtitle: 'Verified Badges & Reports',
-      desc: 'Attendees automatically receive digital badges in their public profile. Organizers and sponsors access QR-verified attendance reports.',
-      screenHeader: 'sheeba.et/app/record',
-      badgeText: 'Verified Badges',
-      mockContent: (
-        <div className="space-y-2 text-left">
-          <div className="flex items-center justify-between text-[10px] text-gray-500 font-mono">
-            <span>Credential ID: #BADGE-91</span>
-            <span className="text-emerald-700 font-bold">ISSUED</span>
-          </div>
-          <div className="p-2 bg-gradient-to-r from-emerald-50 to-stone-50 rounded-xl border border-emerald-200/80 flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-[#63474D] text-[#FFA686] flex items-center justify-center shrink-0">
-              <Award className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-gray-900">Attended Badge</p>
-              <p className="text-[10px] text-gray-500">Verified Turnout: 94.2%</p>
-            </div>
-          </div>
-          <div className="flex items-center justify-between text-[9px] text-gray-500 pt-0.5">
-            <span>Sponsor Report CSV Ready</span>
-            <ShieldCheck className="w-3 h-3 text-emerald-700" />
-          </div>
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-gray-900">Attended Badge</p>
+          <p className="text-[10px] text-gray-500">Verified Turnout: 94.2%</p>
         </div>
-      ),
-    },
-  ];
+      </div>
+      <div className="flex items-center justify-between text-[9px] text-gray-500 pt-0.5">
+        <span>Sponsor Report CSV Ready</span>
+        <ShieldCheck className="w-3 h-3 text-emerald-700" />
+      </div>
+    </div>
+  ),
+];
+
+interface HowItWorksSectionProps {
+  content?: HowItWorksSectionContent;
+}
+
+export const HowItWorksSection: React.FC<HowItWorksSectionProps> = ({
+  content = DEFAULT_LANDING_CONTENT.howItWorks,
+}) => {
+  const steps = content.steps;
 
   return (
     <section id="how-it-works" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16 scroll-mt-28">
@@ -97,10 +83,10 @@ export const HowItWorksSection: React.FC = () => {
       <FadeIn direction="up">
         <div className="text-center space-y-3 max-w-2xl mx-auto">
           <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#2D1F23] tracking-tight">
-            How Sheeba Works Step by Step
+            {content.heading}
           </h2>
           <p className="text-sm sm:text-base text-[#2D1F23] leading-relaxed font-medium">
-            A seamless three-phase lifecycle connecting organizers, attendees, and sponsors through verified attendance.
+            {content.subtitle}
           </p>
         </div>
       </FadeIn>
@@ -152,7 +138,7 @@ export const HowItWorksSection: React.FC = () => {
 
                     {/* Step Visual Interactive Card */}
                     <div className="py-1">
-                      {item.mockContent}
+                      {STEP_MOCK_TEMPLATES[idx % STEP_MOCK_TEMPLATES.length]}
                     </div>
                   </div>
                 </div>
@@ -178,7 +164,7 @@ export const HowItWorksSection: React.FC = () => {
                 </div>
                 <div className="mt-1 min-h-[4.5rem] flex items-start justify-center">
                   <p className="text-xs sm:text-sm text-[#2D1F23] leading-relaxed font-medium">
-                    {item.desc}
+                    {item.description}
                   </p>
                 </div>
               </div>

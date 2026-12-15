@@ -2,8 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, Filter, Search } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { DEFAULT_LANDING_CONTENT } from '../../config/landingDefaults';
 import { api } from '../../services/api';
 import type { Event } from '../../types/event';
+import type { ExploreEventsSectionContent } from '../../types/landing';
 import type { Ticket } from '../../types/ticket';
 import { DiscoveryEventCard } from './DiscoveryEventCard';
 
@@ -12,12 +14,16 @@ interface EventDiscoverySectionProps {
   registeredEventIds?: string[];
   limit?: number;
   showHeader?: boolean;
+  content?: ExploreEventsSectionContent;
+  disableNavigation?: boolean;
 }
 
 export const EventDiscoverySection: React.FC<EventDiscoverySectionProps> = ({
   registeredEventIds = [],
   limit,
   showHeader = true,
+  content = DEFAULT_LANDING_CONTENT.exploreEvents,
+  disableNavigation = false,
 }) => {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
@@ -54,6 +60,7 @@ export const EventDiscoverySection: React.FC<EventDiscoverySectionProps> = ({
   };
 
   const handleRegisterClick = (event: Event) => {
+    if (disableNavigation) return;
     const registerPath = `/e/${event.shareLinkToken}/register`;
     if (!isAuthenticated) {
       navigate(`/register?redirect=${encodeURIComponent(registerPath)}`);
@@ -84,11 +91,10 @@ export const EventDiscoverySection: React.FC<EventDiscoverySectionProps> = ({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E8DDD7] pb-5">
           <div className="space-y-1">
             <h2 className="font-serif text-2xl sm:text-3xl font-extrabold text-[#2D1F23]">
-              Upcoming Events
+              {content.heading}
             </h2>
             <p className="text-xs sm:text-sm text-[#756366] max-w-xl">
-              Explore verified gatherings, workshops, and summits publicized on Sheeba.
-              Register in seconds and claim your verifiable attendance pass.
+              {content.subtitle}
             </p>
           </div>
 
@@ -96,7 +102,7 @@ export const EventDiscoverySection: React.FC<EventDiscoverySectionProps> = ({
             <Search className="w-4 h-4 text-[#AA767C] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search events, cities, topics..."
+              placeholder={content.searchPlaceholder}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-4 py-2 bg-white border border-[#E8DDD7] rounded-xl text-xs text-[#2D1F23] placeholder-[#AA767C] focus:outline-none focus:ring-2 focus:ring-[#63474D] shadow-2xs"
@@ -151,11 +157,11 @@ export const EventDiscoverySection: React.FC<EventDiscoverySectionProps> = ({
           <div className="w-12 h-12 rounded-full bg-[#F5ECE8] text-[#AA767C] flex items-center justify-center mx-auto">
             <Calendar className="w-6 h-6" />
           </div>
-          <h3 className="font-serif text-lg font-bold text-[#2D1F23]">No Upcoming Publicized Events Right Now</h3>
+          <h3 className="font-serif text-lg font-bold text-[#2D1F23]">{content.emptyTitle}</h3>
           <p className="text-xs text-[#756366] max-w-md mx-auto leading-relaxed">
             {searchTerm || selectedType !== 'All'
               ? 'No publicized events matched your search filter. Try clearing filters.'
-              : 'There are no events publicized on the landing page yet. When organizers enable "Publicize in Sheeba", their upcoming events will appear right here.'}
+              : content.emptyDescription}
           </p>
         </div>
       ) : (
