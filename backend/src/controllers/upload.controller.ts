@@ -7,12 +7,17 @@ const PUBLIC_LOGO_FOLDERS = new Set([
   'sheeba_sponsor_logos',
 ]);
 
+const ADMIN_ONLY_FOLDERS = new Set([
+  'sheeba_landing_assets',
+]);
+
 const AUTHENTICATED_FOLDERS = new Set([
   'sheeba_event_posters',
   'sheeba_organization_logos',
   'sheeba_sponsor_logos',
   'sheeba_receipts',
   'sheeba_deliverables',
+  'sheeba_landing_assets',
 ]);
 
 export class UploadController {
@@ -43,6 +48,13 @@ export class UploadController {
         return res.status(401).json({
           success: false,
           error: 'Authentication is required for this upload type.',
+        });
+      }
+
+      if (ADMIN_ONLY_FOLDERS.has(targetFolder) && req.user?.role?.toLowerCase() !== 'admin') {
+        return res.status(403).json({
+          success: false,
+          error: 'Forbidden. Only administrators can upload landing page assets.',
         });
       }
 

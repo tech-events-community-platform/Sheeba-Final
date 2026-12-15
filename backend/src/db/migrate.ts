@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { query } from '../config/db';
+import { ensureLandingBaselineInitialized } from '../services/landing/landingInit.service';
 
 export const runMigrations = async () => {
   try {
@@ -9,6 +10,7 @@ export const runMigrations = async () => {
     
     console.log('Running database migrations...');
     await query(schemaSql);
+    await ensureLandingBaselineInitialized();
     console.log('Database schema verified & migrations executed successfully.');
   } catch (error) {
     console.error('Migration failed:', error);

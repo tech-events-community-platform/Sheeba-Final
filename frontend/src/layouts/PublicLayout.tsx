@@ -2,6 +2,18 @@ import React from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Header from '../components/Header';
 import { Footer } from '../components/layout/Footer';
+import { LandingContentProvider, useLandingContent } from '../context/LandingContentContext';
+
+const PublicFooterSlot: React.FC<{ isHome: boolean; isContact: boolean }> = ({ isHome, isContact }) => {
+  const landingContent = useLandingContent();
+  if (isHome) {
+    return landingContent.footer.visible ? <Footer content={landingContent.footer} /> : null;
+  }
+  if (isContact) {
+    return <Footer />;
+  }
+  return null;
+};
 
 export const PublicLayout: React.FC = () => {
   const location = useLocation();
@@ -51,21 +63,23 @@ export const PublicLayout: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#fcfafc]">
-      <Header />
-      <main
-        className={`flex-1 ${
-          isHome
-            ? ''
-            : isAuthPage
-            ? 'pt-16 sm:pt-18 pb-4 flex flex-col justify-center'
-            : 'pt-24 sm:pt-28'
-        }`}
-      >
-        <Outlet />
-      </main>
-      {(isHome || location.pathname === '/contact') && <Footer />}
-    </div>
+    <LandingContentProvider enabled={isHome}>
+      <div className="min-h-screen flex flex-col bg-[#fcfafc]">
+        <Header />
+        <main
+          className={`flex-1 ${
+            isHome
+              ? ''
+              : isAuthPage
+              ? 'pt-16 sm:pt-18 pb-4 flex flex-col justify-center'
+              : 'pt-24 sm:pt-28'
+          }`}
+        >
+          <Outlet />
+        </main>
+        <PublicFooterSlot isHome={isHome} isContact={location.pathname === '/contact'} />
+      </div>
+    </LandingContentProvider>
   );
 };
 

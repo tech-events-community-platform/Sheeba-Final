@@ -15,6 +15,7 @@ import {
   Key,
   Activity,
   ShieldAlert,
+  Globe,
 } from 'lucide-react';
 
 export const AdminLayout: React.FC = () => {
@@ -54,6 +55,7 @@ export const AdminLayout: React.FC = () => {
             { label: 'Plans', path: '/admin?tab=plans', icon: CreditCard },
             { label: 'Activity', path: '/admin?tab=activity', icon: Activity },
             { label: 'Sponsorships', path: '/admin/sponsorship-applications', icon: HandCoins },
+            { label: 'Landing Page', path: '/admin/landing', icon: Globe },
             { label: 'Recycle Bin', path: '/admin/recycle-bin', icon: Trash2 },
             { label: 'Profile', path: '/admin/profile', icon: User },
           ].map((item) => {

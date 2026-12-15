@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import '../config/env';
 
 interface CloudinaryConfig {
   apiKey: string;
@@ -7,23 +8,56 @@ interface CloudinaryConfig {
   uploadPreset: string;
 }
 
+function stripWrappingQuotes(value: string): string {
+  return value.trim().replace(/^["']|["']$/g, '');
+}
+
 function parseCloudinaryConfig(urlStr?: string): CloudinaryConfig {
-  const url = (urlStr || process.env.CLOUDINARY_URL || '').trim();
+  const url = stripWrappingQuotes(urlStr || process.env.CLOUDINARY_URL || '');
+  const envCloudName = stripWrappingQuotes(
+    process.env.CLOUD_NAME || process.env.CLOUDINARY_CLOUD_NAME || ''
+  );
+  const uploadPreset = stripWrappingQuotes(process.env.CLOUDINARY_UPLOAD_PRESET || '');
   const match = url.match(/^cloudinary:\/\/([^:]+):([^@]+)@(.+)$/);
+
   if (match) {
     return {
-      apiKey: match[1],
-      apiSecret: match[2],
-      cloudName: match[3],
-      uploadPreset: (process.env.CLOUDINARY_UPLOAD_PRESET || '').trim(),
+      apiKey: match[1].trim(),
+      apiSecret: match[2].trim(),
+      cloudName: envCloudName || match[3].trim(),
+      uploadPreset,
     };
   }
+
   return {
-    apiKey: (process.env.CLOUDINARY_API_KEY || '').trim(),
-    apiSecret: (process.env.CLOUDINARY_API_SECRET || '').trim(),
-    cloudName: (process.env.CLOUD_NAME || process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
-    uploadPreset: (process.env.CLOUDINARY_UPLOAD_PRESET || '').trim(),
+    apiKey: stripWrappingQuotes(process.env.CLOUDINARY_API_KEY || ''),
+    apiSecret: stripWrappingQuotes(process.env.CLOUDINARY_API_SECRET || ''),
+    cloudName: envCloudName,
+    uploadPreset,
   };
+}
+
+async function tryCloudinaryRequest(
+  endpoint: string,
+  formData: FormData
+): Promise<{ secureUrl?: string; errorMessage?: string }> {
+  try {
+    const response = await fetch(endpoint, { method: 'POST', body: formData });
+    const data = (await response.json().catch(() => null)) as
+      | { secure_url?: string; error?: { message?: string } }
+      | null;
+
+    if (response.ok && data?.secure_url) {
+      return { secureUrl: data.secure_url };
+    }
+    return {
+      errorMessage: data?.error?.message || `HTTP ${response.status} from Cloudinary`,
+    };
+  } catch (err: unknown) {
+    return {
+      errorMessage: err instanceof Error ? err.message : 'Network error reaching Cloudinary',
+    };
+  }
 }
 
 export class CloudinaryService {
@@ -44,14 +78,18 @@ export class CloudinaryService {
 
     const mimeType = match[1].toLowerCase();
     const isLogo = folder.toLowerCase().includes('logo');
-    const allowed = isLogo
+    const isLandingAsset = folder === 'sheeba_landing_assets';
+    const isImageOnly = isLogo || isLandingAsset;
+    const allowed = isImageOnly
       ? ['image/jpeg', 'image/png', 'image/webp', 'image/jpg']
       : ['image/jpeg', 'image/png', 'image/webp', 'image/jpg', 'application/pdf'];
     if (!allowed.includes(mimeType)) {
       throw new Error(
         isLogo
           ? 'Unsupported format. Allowed formats for logos are PNG, JPG, and WebP.'
-          : 'Unsupported format. Allowed formats are JPEG, PNG, WebP, and PDF.'
+          : isLandingAsset
+            ? 'Unsupported format. Allowed formats for landing page assets are PNG, JPG, and WebP.'
+            : 'Unsupported format. Allowed formats are JPEG, PNG, WebP, and PDF.'
       );
     }
 
@@ -61,87 +99,80 @@ export class CloudinaryService {
 
     const { apiKey, apiSecret, cloudName, uploadPreset } = parseCloudinaryConfig();
     if (!cloudName) {
-      if (fileData.startsWith('data:image/') && process.env.NODE_ENV !== 'production') {
+      if (!isLandingAsset && fileData.startsWith('data:image/') && process.env.NODE_ENV !== 'production') {
         return fileData;
       }
       throw new Error('Cloudinary is not configured. Set CLOUDINARY_URL or CLOUD_NAME.');
     }
 
     const endpoint = `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`;
+    const errors: string[] = [];
 
-    // Attempt 1: Unsigned upload presets (if configured)
+    // Attempt 1 (when API key & secret are available): Signed upload inside target folder
+    if (apiKey && apiSecret) {
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signedWithFolder = crypto
+        .createHash('sha1')
+        .update(`folder=${folder}&timestamp=${timestamp}${apiSecret}`)
+        .digest('hex');
+
+      const signedFolderForm = new FormData();
+      signedFolderForm.append('file', fileData);
+      signedFolderForm.append('api_key', apiKey);
+      signedFolderForm.append('timestamp', String(timestamp));
+      signedFolderForm.append('folder', folder);
+      signedFolderForm.append('signature', signedWithFolder);
+
+      const folderRes = await tryCloudinaryRequest(endpoint, signedFolderForm);
+      if (folderRes.secureUrl) return folderRes.secureUrl;
+      if (folderRes.errorMessage) errors.push(`signed(${folder}): ${folderRes.errorMessage}`);
+
+      // Fallback signed upload without folder parameter if API key restricts folder creation
+      const signedRoot = crypto
+        .createHash('sha1')
+        .update(`timestamp=${timestamp}${apiSecret}`)
+        .digest('hex');
+
+      const signedRootForm = new FormData();
+      signedRootForm.append('file', fileData);
+      signedRootForm.append('api_key', apiKey);
+      signedRootForm.append('timestamp', String(timestamp));
+      signedRootForm.append('signature', signedRoot);
+
+      const rootRes = await tryCloudinaryRequest(endpoint, signedRootForm);
+      if (rootRes.secureUrl) return rootRes.secureUrl;
+      if (rootRes.errorMessage && rootRes.errorMessage !== folderRes.errorMessage) {
+        errors.push(`signed(root): ${rootRes.errorMessage}`);
+      }
+    }
+
+    // Attempt 2: Unsigned upload presets (if configured / enabled on account)
     const presetsToTry = Array.from(
       new Set([uploadPreset, 'ml_default', 'unsigned', 'sheeba_event_posters', 'sheeba_unsigned'].filter(Boolean))
     );
+    let presetError: string | undefined;
     for (const preset of presetsToTry) {
-      try {
-        const formData = new FormData();
-        formData.append('file', fileData);
-        formData.append('upload_preset', preset);
-
-        const response = await fetch(endpoint, { method: 'POST', body: formData });
-        const data = await response.json().catch(() => null);
-
-        if (response.ok && data?.secure_url) {
-          return data.secure_url;
-        }
-      } catch {
-        // Try next
-      }
-    }
-
-    if (apiKey && apiSecret) {
-      // Attempt 2: Signed upload using API Key & Secret
-      try {
-        const timestamp = Math.floor(Date.now() / 1000);
-        const stringToSign = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
-        const signature = crypto.createHash('sha1').update(stringToSign).digest('hex');
-
-        const formData = new FormData();
-        formData.append('file', fileData);
-        formData.append('api_key', apiKey);
-        formData.append('timestamp', String(timestamp));
+      const formData = new FormData();
+      formData.append('file', fileData);
+      formData.append('upload_preset', preset);
+      if (folder) {
         formData.append('folder', folder);
-        formData.append('signature', signature);
-
-        const response = await fetch(endpoint, { method: 'POST', body: formData });
-        const data = await response.json().catch(() => null);
-
-        if (response.ok && data?.secure_url) {
-          return data.secure_url;
-        }
-      } catch {
-        // Try next
       }
 
-      // Attempt 3: Signed upload without folder parameter (some API keys only permit root creation)
-      try {
-        const timestamp = Math.floor(Date.now() / 1000);
-        const stringToSign = `timestamp=${timestamp}${apiSecret}`;
-        const signature = crypto.createHash('sha1').update(stringToSign).digest('hex');
-
-        const formData = new FormData();
-        formData.append('file', fileData);
-        formData.append('api_key', apiKey);
-        formData.append('timestamp', String(timestamp));
-        formData.append('signature', signature);
-
-        const response = await fetch(endpoint, { method: 'POST', body: formData });
-        const data = await response.json().catch(() => null);
-
-        if (response.ok && data?.secure_url) {
-          return data.secure_url;
-        }
-      } catch {
-        // Try next
-      }
+      const presetRes = await tryCloudinaryRequest(endpoint, formData);
+      if (presetRes.secureUrl) return presetRes.secureUrl;
+      if (presetRes.errorMessage && !presetError) presetError = presetRes.errorMessage;
     }
+    if (presetError) errors.push(`unsigned presets: ${presetError}`);
 
-    // Fallback: If Cloudinary upload fails in non-production, return valid Data URL for images
-    if (fileData.startsWith('data:image/') && process.env.NODE_ENV !== 'production') {
+    // Never fall back to local data URLs for persisted landing assets; surface real failure
+    if (!isLandingAsset && fileData.startsWith('data:image/') && process.env.NODE_ENV !== 'production') {
       return fileData;
     }
 
-    throw new Error('Cloudinary upload failed: verify credentials and upload preset configuration.');
+    const detail = errors.length
+      ? errors.join(' | ')
+      : 'verify credentials and upload preset configuration.';
+    throw new Error(`Cloudinary upload failed: ${detail}`);
   }
 }

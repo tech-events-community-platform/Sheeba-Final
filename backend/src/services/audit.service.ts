@@ -1,6 +1,10 @@
 import { query } from '../config/db';
 import { ensureAuditTableInitialized, sanitizeAuditMetadata } from './audit/auditSetup';
 
+export interface AuditQueryClient {
+  query: (text: string, params?: unknown[]) => Promise<{ rowCount: number | null; rows: Record<string, unknown>[] }>;
+}
+
 export interface LogActionParams {
   action: string;
   category:
@@ -12,7 +16,8 @@ export interface LogActionParams {
     | 'MODERATION'
     | 'RECYCLE_BIN'
     | 'PAYMENTS'
-    | 'AUTH_SECURITY';
+    | 'AUTH_SECURITY'
+    | 'LANDING_PAGE';
   entityType: string;
   entityId: string;
   entityTitle?: string;
@@ -24,51 +29,60 @@ export interface LogActionParams {
   metadata?: Record<string, any>;
 }
 
+const INSERT_AUDIT_LOG_SQL = `INSERT INTO system_audit_logs (
+  action, category, entity_type, entity_id, entity_title,
+  performed_by, performed_by_name, performed_by_email, performed_by_role,
+  details, metadata, created_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())`;
+
 export class AuditService {
+  private static async buildAuditValues(
+    params: LogActionParams,
+    queryRunner: AuditQueryClient
+  ): Promise<unknown[]> {
+    let performedByName = params.performedByName || null;
+    let performedByEmail = params.performedByEmail || null;
+    let performedByRole = params.performedByRole || null;
+
+    if (params.performedBy && (!performedByName || !performedByEmail || !performedByRole)) {
+      const userRes = await queryRunner.query(
+        'SELECT full_name, email, role FROM users WHERE id = $1 LIMIT 1',
+        [params.performedBy]
+      );
+      if (userRes.rows.length > 0) {
+        performedByName = performedByName || (userRes.rows[0].full_name ? String(userRes.rows[0].full_name) : null);
+        performedByEmail = performedByEmail || (userRes.rows[0].email ? String(userRes.rows[0].email) : null);
+        performedByRole = performedByRole || (userRes.rows[0].role ? String(userRes.rows[0].role) : null);
+      }
+    }
+
+    const cleanMeta = sanitizeAuditMetadata(params.metadata);
+
+    return [
+      params.action,
+      params.category,
+      params.entityType,
+      String(params.entityId),
+      params.entityTitle || null,
+      params.performedBy || null,
+      performedByName,
+      performedByEmail,
+      performedByRole,
+      params.details || null,
+      JSON.stringify(cleanMeta),
+    ];
+  }
+
+  static async logActionWithClient(client: AuditQueryClient, params: LogActionParams): Promise<void> {
+    const values = await this.buildAuditValues(params, client);
+    await client.query(INSERT_AUDIT_LOG_SQL, values);
+  }
+
   static async logAction(params: LogActionParams): Promise<void> {
     try {
-      let performedByName = params.performedByName || null;
-      let performedByEmail = params.performedByEmail || null;
-      let performedByRole = params.performedByRole || null;
-
-      if (params.performedBy && (!performedByName || !performedByEmail)) {
-        try {
-          const userRes = await query(
-            'SELECT full_name, email, role FROM users WHERE id = $1 LIMIT 1',
-            [params.performedBy]
-          );
-          if (userRes.rows.length > 0) {
-            performedByName = performedByName || userRes.rows[0].full_name;
-            performedByEmail = performedByEmail || userRes.rows[0].email;
-            performedByRole = performedByRole || userRes.rows[0].role;
-          }
-        } catch {
-          // Non-blocking fallback
-        }
-      }
-
-      const cleanMeta = sanitizeAuditMetadata(params.metadata);
-
-      await query(
-        `INSERT INTO system_audit_logs (
-          action, category, entity_type, entity_id, entity_title,
-          performed_by, performed_by_name, performed_by_email, performed_by_role,
-          details, metadata, created_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())`,
-        [
-          params.action,
-          params.category,
-          params.entityType,
-          String(params.entityId),
-          params.entityTitle || null,
-          params.performedBy || null,
-          performedByName,
-          performedByEmail,
-          performedByRole,
-          params.details || null,
-          JSON.stringify(cleanMeta),
-        ]
-      );
+      const defaultRunner: AuditQueryClient = { query };
+      const values = await this.buildAuditValues(params, defaultRunner);
+      await query(INSERT_AUDIT_LOG_SQL, values);
     } catch (err: any) {
       console.warn('[AuditService] Failed to record audit log:', err?.message || err);
     }

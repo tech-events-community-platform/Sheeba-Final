@@ -16,6 +16,7 @@ interface Props {
   attendeeName: string;
   jobTitle: string;
   passCode: string;
+  badgeImageUrl?: string;
 }
 
 export const SimulatorDashboardPreview: React.FC<Props> = ({
@@ -23,6 +24,7 @@ export const SimulatorDashboardPreview: React.FC<Props> = ({
   attendeeName,
   jobTitle,
   passCode,
+  badgeImageUrl = '/badges/attended-badge.webp',
 }) => (
   <div className="lg:col-span-8 w-full">
     <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#AA767C]/25 shadow-lg overflow-hidden flex flex-col sm:flex-row items-stretch">
@@ -95,7 +97,7 @@ export const SimulatorDashboardPreview: React.FC<Props> = ({
           <div className="flex items-center gap-3.5 text-left w-full sm:w-auto">
             <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-full overflow-hidden shrink-0 shadow-sm ring-2 ring-[#FFA686]/40">
               <img
-                src="/badges/attended-badge.webp"
+                src={badgeImageUrl}
                 alt="Attended Badge"
                 loading="lazy"
                 className="w-full h-full object-cover"

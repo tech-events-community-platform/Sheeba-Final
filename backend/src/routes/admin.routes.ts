@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { AdminController } from '../controllers/admin.controller';
 import { SponsorshipController } from '../controllers/sponsorship.controller';
+import { LandingController } from '../controllers/landing.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import { authorizeRoles } from '../middlewares/role.middleware';
 import { validateParams, validateQuery, validateBody } from '../middlewares/validate.middleware';
@@ -10,6 +11,14 @@ import {
   adminApproveApplicationSchema,
   adminRejectApplicationSchema,
 } from '../schemas/sponsorship.schema';
+import {
+  landingVersionsQuerySchema,
+  publishLandingSchema,
+  restoreOriginalLandingSchema,
+  restoreVersionBodySchema,
+  restoreVersionParamsSchema,
+  saveLandingDraftSchema,
+} from '../schemas/landing.schema';
 
 const router = Router();
 
@@ -99,5 +108,18 @@ router.get('/moderation/history', AdminController.getContentModerationHistory);
 
 // Central System Audit Logs (Admin Only)
 router.get('/audit-logs', AdminController.getAuditLogs);
+
+// Dynamic Landing Page Management (Admin Only)
+router.get('/landing', LandingController.getAdminState);
+router.put('/landing/draft', validateBody(saveLandingDraftSchema), LandingController.saveDraft);
+router.post('/landing/publish', validateBody(publishLandingSchema), LandingController.publishDraft);
+router.post('/landing/restore-original', validateBody(restoreOriginalLandingSchema), LandingController.restoreOriginal);
+router.get('/landing/versions', validateQuery(landingVersionsQuerySchema), LandingController.getVersions);
+router.post(
+  '/landing/versions/:versionId/restore',
+  validateParams(restoreVersionParamsSchema),
+  validateBody(restoreVersionBodySchema),
+  LandingController.restoreVersion
+);
 
 export default router;

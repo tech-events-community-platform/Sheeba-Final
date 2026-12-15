@@ -37,6 +37,7 @@ const AdminUsersPage = lazyPage(() => import('../pages/admin/AdminUsersPage'), '
 const AdminModerationPage = lazyPage(() => import('../pages/admin/AdminModerationPage'), 'AdminModerationPage');
 const AdminSponsorshipApplicationsPage = lazyPage(() => import('../pages/admin/AdminSponsorshipApplicationsPage'), 'AdminSponsorshipApplicationsPage');
 const AdminAuditLogsPage = lazyPage(() => import('../pages/admin/AdminAuditLogsPage'), 'AdminAuditLogsPage');
+const AdminLandingPage = lazyPage(() => import('../pages/admin/AdminLandingPage'), 'AdminLandingPage');
 const AdminRecycleBinPage = lazyPage(() => import('../pages/admin/AdminRecycleBinPage'), 'AdminRecycleBinPage');
 const ScannerPortalPage = lazyPage(() => import('../pages/scanner/ScannerPortalPage'), 'ScannerPortalPage');
 
@@ -115,6 +116,7 @@ export const portalRoutes: RouteObject[] = [
           { path: 'recycle-bin', element: <AdminRecycleBinPage /> },
           { path: 'audit-logs', element: <AdminAuditLogsPage /> },
           { path: 'moderation', element: <AdminModerationPage /> },
+          { path: 'landing', element: <AdminLandingPage /> },
           { path: 'sponsorship-applications', element: <AdminSponsorshipApplicationsPage /> },
           { path: 'profile', element: <AccountSettingsPage /> },
           { path: 'settings', element: <AccountSettingsPage /> },

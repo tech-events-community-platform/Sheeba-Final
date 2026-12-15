@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Menu, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLandingContent } from '../context/LandingContentContext';
 import { HeaderExhibitorExploreBar } from './header/HeaderExhibitorExploreBar';
 import { HeaderMobileDrawer } from './header/HeaderMobileDrawer';
 import { HeaderQuickSubnav } from './header/HeaderQuickSubnav';
@@ -22,6 +23,7 @@ export default function Header() {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const { user, isAuthenticated, logout } = useAuth();
+  const landingContent = useLandingContent();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -58,7 +60,7 @@ export default function Header() {
     navigate('/');
   };
 
-  const publicNavLinks = getHeaderPublicNavLinks(isHome);
+  const publicNavLinks = getHeaderPublicNavLinks(isHome, isHome ? landingContent : undefined);
   const redirectQuerySuffix = encodeURIComponent(location.pathname + location.search);
 
   return (

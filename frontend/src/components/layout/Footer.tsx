@@ -1,8 +1,14 @@
 import React from 'react';
 import { useLocation } from 'react-router-dom';
+import { DEFAULT_LANDING_CONTENT } from '../../config/landingDefaults';
+import type { FooterSectionContent } from '../../types/landing';
 import { LinkedInIcon, XIcon, TikTokIcon } from '../ui/SocialIcons';
 
-export const Footer: React.FC = () => {
+interface FooterProps {
+  content?: FooterSectionContent;
+}
+
+export const Footer: React.FC<FooterProps> = ({ content = DEFAULT_LANDING_CONTENT.footer }) => {
   const location = useLocation();
   const isExternalRegistration =
     location.pathname.startsWith('/e/') ||
@@ -18,7 +24,7 @@ export const Footer: React.FC = () => {
               isExternalRegistration ? 'text-white' : 'text-[#2D1F23]'
             }`}
           >
-            © 2026 Sheeba.
+            {content.copyrightText}
           </p>
 
           {/* Middle: Rights, Location & Contact */}
@@ -27,22 +33,22 @@ export const Footer: React.FC = () => {
               isExternalRegistration ? 'text-white/80' : 'text-[#756366]'
             }`}
           >
-            <span>All rights reserved. Addis Ababa, Ethiopia.</span>
+            <span>{content.locationText}</span>
             <span>•</span>
             <a
-              href="mailto:sheebanet.events@gmail.com"
+              href={`mailto:${content.contactEmail}`}
               className={`transition-colors hover:underline ${
                 isExternalRegistration ? 'text-white/90' : 'text-[#756366] hover:text-[#63474D]'
               }`}
             >
-              sheebanet.events@gmail.com
+              {content.contactEmail}
             </a>
           </div>
 
           {/* Right: Social media icons (LinkedIn, X, TikTok) */}
           <div className="flex items-center justify-center sm:justify-end gap-5 shrink-0">
             <a
-              href="https://linkedin.com"
+              href={content.socialLinks.linkedinUrl}
               target="_blank"
               rel="noopener noreferrer"
               className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
@@ -57,7 +63,7 @@ export const Footer: React.FC = () => {
             </a>
 
             <a
-              href="https://x.com"
+              href={content.socialLinks.xUrl}
               target="_blank"
               rel="noopener noreferrer"
               className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
@@ -72,7 +78,7 @@ export const Footer: React.FC = () => {
             </a>
 
             <a
-              href="https://tiktok.com"
+              href={content.socialLinks.tiktokUrl}
               target="_blank"
               rel="noopener noreferrer"
               className={`p-1.5 rounded-lg transition-colors cursor-pointer ${

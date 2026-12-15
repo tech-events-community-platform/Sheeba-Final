@@ -1,54 +1,43 @@
 import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-
-interface SlideItem {
-  id: string;
-  posterUrl: string;
-  title: string;
-  description: string;
-}
-
-const TRUSTED_SLIDES: SlideItem[] = [
-  {
-    id: 'stride-mint',
-    posterUrl: '/stride-poster.webp',
-    title: 'STRIDE Ethiopia 2.0 Summit (Hosted by MInT)',
-    description:
-      "Ethiopia's Ministry of Innovation and Technology (MInT) chose Sheeba for official event infrastructure and live QR door check-ins at STRIDE 2.0.",
-  },
-];
+import { DEFAULT_LANDING_CONTENT } from '../../config/landingDefaults';
+import type { TrustedBySectionContent } from '../../types/landing';
 
 interface StrideMilestoneCardProps {
   className?: string;
   compact?: boolean;
+  content?: TrustedBySectionContent;
 }
 
 export const StrideMilestoneCard: React.FC<StrideMilestoneCardProps> = ({
   className = '',
   compact = false,
+  content = DEFAULT_LANDING_CONTENT.trustedBy,
 }) => {
+  const slides = content.slides.length > 0 ? content.slides : DEFAULT_LANDING_CONTENT.trustedBy.slides;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const safeIndex = currentIndex % slides.length;
 
   useEffect(() => {
-    if (isPaused || TRUSTED_SLIDES.length <= 1) return;
+    if (isPaused || slides.length <= 1) return;
     const interval = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % TRUSTED_SLIDES.length);
+      setCurrentIndex((prev) => (prev + 1) % slides.length);
     }, 4500);
 
     return () => clearInterval(interval);
-  }, [isPaused]);
+  }, [isPaused, slides.length]);
 
   const handlePrev = () => {
-    setCurrentIndex((prev) => (prev - 1 + TRUSTED_SLIDES.length) % TRUSTED_SLIDES.length);
+    setCurrentIndex((prev) => (prev - 1 + slides.length) % slides.length);
   };
 
   const handleNext = () => {
-    setCurrentIndex((prev) => (prev + 1) % TRUSTED_SLIDES.length);
+    setCurrentIndex((prev) => (prev + 1) % slides.length);
   };
 
   if (compact) {
-    const slide = TRUSTED_SLIDES[currentIndex];
+    const slide = slides[safeIndex];
     return (
       <div
         className={`bg-gradient-to-r from-white via-[#FAF7F5] to-[#F4EFEB] rounded-2xl border border-[#E8DDD7] p-4 sm:p-5 shadow-xs relative overflow-hidden ${className}`}
@@ -80,7 +69,7 @@ export const StrideMilestoneCard: React.FC<StrideMilestoneCardProps> = ({
       {/* Top Section Title: Large, dark font like rest of section titles, no pill or orange bullet */}
       <div className="text-center">
         <h2 className="font-serif text-3xl sm:text-4xl font-extrabold text-[#2D1F23] tracking-tight">
-          Trusted by
+          {content.heading}
         </h2>
       </div>
 
@@ -93,9 +82,9 @@ export const StrideMilestoneCard: React.FC<StrideMilestoneCardProps> = ({
         {/* Horizontal Sliding Track */}
         <div
           className="flex transition-transform duration-700 ease-out h-full"
-          style={{ transform: `translateX(-${currentIndex * 100}%)` }}
+          style={{ transform: `translateX(-${safeIndex * 100}%)` }}
         >
-          {TRUSTED_SLIDES.map((slide) => (
+          {slides.map((slide) => (
             <div
               key={slide.id}
               className="w-full shrink-0 relative min-h-[340px] sm:min-h-[400px] flex items-end justify-end overflow-hidden"
@@ -125,7 +114,7 @@ export const StrideMilestoneCard: React.FC<StrideMilestoneCardProps> = ({
         </div>
 
         {/* Small Left Arrow */}
-        {TRUSTED_SLIDES.length > 1 && (
+        {slides.length > 1 && (
           <button
             type="button"
             onClick={handlePrev}
@@ -137,7 +126,7 @@ export const StrideMilestoneCard: React.FC<StrideMilestoneCardProps> = ({
         )}
 
         {/* Small Right Arrow */}
-        {TRUSTED_SLIDES.length > 1 && (
+        {slides.length > 1 && (
           <button
             type="button"
             onClick={handleNext}
@@ -149,15 +138,15 @@ export const StrideMilestoneCard: React.FC<StrideMilestoneCardProps> = ({
         )}
 
         {/* Dot Indicators */}
-        {TRUSTED_SLIDES.length > 1 && (
+        {slides.length > 1 && (
           <div className="absolute bottom-3 left-6 sm:left-8 z-20 flex items-center gap-1.5">
-            {TRUSTED_SLIDES.map((slide, idx) => (
+            {slides.map((slide, idx) => (
               <button
                 key={slide.id}
                 type="button"
                 onClick={() => setCurrentIndex(idx)}
                 aria-label={`Go to slide ${idx + 1}`}
-                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${currentIndex === idx
+                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${safeIndex === idx
                   ? 'w-7 bg-white'
                   : 'w-2 bg-white/40 hover:bg-white/70'
                   }`}

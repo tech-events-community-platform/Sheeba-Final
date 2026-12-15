@@ -1,4 +1,5 @@
 import type { User } from '../../types/user';
+import type { LandingPageContent } from '../../types/landing';
 
 export const DEFAULT_HEADER_AVATAR =
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80';
@@ -35,17 +36,54 @@ export const getHeaderProfilePath = (user: User | null | undefined): string => {
   return '/app/profile';
 };
 
-export const getHeaderPublicNavLinks = (isHome: boolean) =>
-  isHome
-    ? [
-        { name: 'Features', href: '#features', isInternal: true },
-        { name: 'Explore Events', href: '#explore-events', isInternal: true },
-        { name: 'How It Works', href: '#how-it-works', isInternal: true },
-        { name: 'Exhibitors', href: '#exhibitors', isInternal: true },
-        { name: 'Contact Us', href: '#contact', isInternal: true },
-      ]
-    : [
-        { name: 'Home', href: '/', isInternal: false },
-        { name: 'Exhibitors', href: '/#exhibitors', isInternal: false },
-        { name: 'Contact Us', href: '/contact', isInternal: false },
-      ];
+export const getHeaderPublicNavLinks = (isHome: boolean, content?: LandingPageContent) => {
+  if (!isHome) {
+    return [
+      { name: 'Home', href: '/', isInternal: false },
+      { name: 'Exhibitors', href: '/#exhibitors', isInternal: false },
+      { name: 'Contact Us', href: '/contact', isInternal: false },
+    ];
+  }
+
+  const roles = content?.roleSpotlight.roles;
+  const hasAnyVisibleRole = roles
+    ? roles.attendees.visible || roles.organizers.visible || roles.sponsors.visible || roles.exhibitors.visible
+    : true;
+
+  const links = [
+    {
+      name: 'Features',
+      href: '#features',
+      isInternal: true,
+      visible: content ? content.roleSpotlight.visible && hasAnyVisibleRole : true,
+    },
+    {
+      name: 'Explore Events',
+      href: '#explore-events',
+      isInternal: true,
+      visible: content ? content.exploreEvents.visible : true,
+    },
+    {
+      name: 'How It Works',
+      href: '#how-it-works',
+      isInternal: true,
+      visible: content ? content.howItWorks.visible : true,
+    },
+    {
+      name: 'Exhibitors',
+      href: '#exhibitors',
+      isInternal: true,
+      visible: content ? content.roleSpotlight.visible && content.roleSpotlight.roles.exhibitors.visible : true,
+    },
+    {
+      name: 'Contact Us',
+      href: '#contact',
+      isInternal: true,
+      visible: content ? content.contact.visible : true,
+    },
+  ];
+
+  return links
+    .filter((item) => item.visible)
+    .map(({ name, href, isInternal }) => ({ name, href, isInternal }));
+};

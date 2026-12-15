@@ -45,6 +45,9 @@ export function getClientApiCacheStats(): { size: number; keys: string[] } {
 export function getDefaultTtlForEndpoint(endpoint: string): number {
   const clean = endpoint.toLowerCase().split('?')[0];
 
+  if (clean === '/landing') {
+    return 30;
+  }
   if (clean === '/events' || clean.startsWith('/events/share') || clean.match(/^\/events\/[a-zA-Z0-9_-]+$/)) {
     return 60;
   }
@@ -100,6 +103,11 @@ export function invalidateClientCacheForMutation(endpoint: string): void {
   } else if (clean.includes('/sponsorship') || clean.includes('/matching')) {
     clearApiCache('/sponsorship');
     clearApiCache('/matching');
+  } else if (clean === '/admin/landing/publish') {
+    clearApiCache('/admin/landing');
+    clearApiCache('/landing');
+  } else if (clean.startsWith('/admin/landing')) {
+    clearApiCache('/admin/landing');
   } else if (clean.includes('/admin')) {
     clearApiCache('/admin');
   } else if (clean.includes('/users') || clean.includes('/auth')) {
